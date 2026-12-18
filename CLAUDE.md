@@ -2,7 +2,19 @@
 
 Owner: Reza (rezashamji). Overnight autonomous build started 2026-10-02 ~00:45 ET.
 
+## NEW TO THIS PROJECT? READ `HANDOFF.md` FIRST (written 2026-12-18)
+`HANDOFF.md` at the repo root is the full briefing: goals, mechanism, what is built and measured, what is still
+open and in what order, Reza's preferences and standing decisions, the Slurm rules, the Mac/iPhone build loop, and
+where the old Claude conversations are. Then read `docs/STATUS.md` (the current status page; it wins over PLAN.md,
+MORNING_REPORT.md and the older parts of README.md).
+
+## CLUSTER SANDBOX (Reza, 2026-12-18): if `data/private/sandbox/RULES.md` exists, read it before ANY cluster command
+All cluster access goes through `data/private/sandbox/fp_cluster.py` (a hook blocks direct ssh). Only find_pics/;
+never the rest of rshamji/. Never Reza's base kempner GPUs; fp_ jobs are lowest priority and cancel-anytime.
+
 ## Resume protocol (do this first after any compaction or wake-up)
+(Steps 1 and 3 below are written for the CLUSTER session. On the Mac the folder is `~/find_pics`, there is no
+`env.sh` to source and no `squeue`.)
 1. `cd /n/holylfs06/LABS/mzitnik_lab/Users/rshamji/find_pics && source env.sh`
 2. Read `PLAN.md` -> the STATUS block at the top says which phase/task is next.
 3. `tail -80 JOURNAL.md`, `git log --oneline | head -20`, `squeue -u rshamji`.

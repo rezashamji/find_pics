@@ -1,6 +1,7 @@
 # find_pics
 
-> **Current status: [docs/STATUS.md](docs/STATUS.md)** (updated 2026-11-22). The iPhone app builds and runs on a
+> **New here? Start with [HANDOFF.md](HANDOFF.md)** — the full briefing on goals, state, open work and conventions.
+> **Current status: [docs/STATUS.md](docs/STATUS.md)** (updated 2026-11-23). The iPhone app builds and runs on a
 > real phone; this README mostly describes the command-line engine used for testing, and parts of it are older.
 
 Ask your photo library a question in plain English, and get back albums plus an honest receipt:

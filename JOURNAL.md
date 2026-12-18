@@ -5143,3 +5143,32 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
   the developer app online. NEEDS REZA: open find pics on the phone; if iOS says "Untrusted Developer", Settings >
   General > VPN & Device Management > trust; make sure Wi-Fi is on. His photo index and data are untouched.
 - Tests: FindPicsCore 206/206 + 29/29; store simulator build OK; dev device build installed (launch refused).
+
+## MAC 12-18 ~03:30 one session now does both halves; phone back; batching estimated
+- From 12-18 a single session (on the Mac) does both halves. docs/MAC_INBOX.md is no longer read by anyone; docs/STATUS.md
+  stays the live list. Cluster commands go through a local gatekeeper (data/private/sandbox, not committed) that keeps
+  every command inside find_pics/, never prompts for a login, and submits only lowest-priority fp_ jobs
+  (CPU: kempner_cpu; small GPU: gpu_test on mzitnik_lab, which costs no fairshare; the 9B judge: kempner_requeue
+  A100/RTX only, never H100/H200). Reza's rule: find pics never takes GPUs or priority from his research.
+- The cluster checkout is stale: HEAD d523a62 (10-21), 228 commits behind origin/main; of its 107 local-only commits,
+  99 are patch-equivalent to upstream (git cherry), 8 are not. Uncommitted edits to scripts/race_sbatch.sh (= the
+  upstream kempner_requeue-only version) and eval/scope69/cascade69.py. Left untouched; to be reconciled, never reset.
+- The 11-23 launch refusal is GONE: find pics opened on the phone at 02:59 (via iPhone Mirroring from the Mac; cable
+  plugged in at ~02:58, devicectl "available (paired)"). It loaded the planner from disk (the "One-time download" bar
+  is shown while loading cached weights - misleading copy), indexed the 1,333 photos taken since 11-23 in ~1 min,
+  finished the video frames pass (40,500), and shows 2,634 of 149,890 described (1%).
+- Locked phone + iPhone Mirroring, first try: 03:09 and 03:10 "NIGHTPASS not now: appInUse" (opened < 15 min before -
+  the rule working); mirroring then dropped on its own between 03:13 and 03:21, the app went to the background, and
+  03:21 logged "not now: noGPUInBackground" (correct). Retrying with mirroring kept alive.
+- Batching the writer, MEASURED ON THE MAC (mlx-vlm 0.8.5 batch_generate, the 2B writer, 16 public COCO photos at
+  448x336, greedy, 48 tokens, median of 5): photos/s 2.69 (B=1) / 3.57 (B=2, 1.33x) / 4.31 (B=4, 1.60x) / 5.69 (B=8,
+  2.11x) / 5.72 (B=16). Decode per photo 4.0x cheaper at B=8, prefill only 1.3x. Lines identical to B=1: 11-12 of 16
+  (bf16 accumulation-order flips mid-line, deterministic, independent of batch-mates). mlx-vlm's chunked prefill makes
+  photos depend on batch-mates at B=16 (2,544 prompt tokens > 2,048 chunk): a port must not chunk across sequences.
+  The phone pass is now model-dominated (0.71 s/photo, model 0.69-0.71 after the 11-23 priority fix), so the projected
+  phone gain is ~1.5-2x at B=4, i.e. ~12 nights of charging -> ~6-8. Blocker unchanged: mlx-swift-lm has no batched
+  VLM generation. Quality of the changed words not measured. Cheap device check before a port: a hand-written
+  4-sequence decode loop vs TokenIterator x4.
+- CORRECTION to HANDOFF.md 3 / 5.6: pre-answering common questions at night is NOT unbuilt-and-best; it was evaluated
+  and REJECTED by its own pre-registered rule (D3, JOURNAL ~4809 and MAC_INBOX 943: "no night-time pre-answering
+  (neither reading qualifies)").

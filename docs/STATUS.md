@@ -2,7 +2,10 @@
 
 This is the one current status page. PLAN.md (last updated 10-16), MORNING_REPORT.md (10-04) and the older parts of
 README.md are history; where they disagree with this page, this page wins. Day-by-day detail is in JOURNAL.md, and the
-cluster <-> Mac task queue is docs/MAC_INBOX.md.
+cluster <-> Mac task queue is docs/MAC_INBOX.md (its OPEN section is stale; this page is the live list).
+
+New to the project? Read ../HANDOFF.md first (written 11-23 + 12-18): goals, mechanism, conventions, Reza's
+preferences, the Slurm and device rules, and where the old Claude conversations are. Then come back here.
 
 ## What it is
 An iPhone app. You type what you want ("me looking heavier vs me looking fit", "food photos", "my dog Max at the

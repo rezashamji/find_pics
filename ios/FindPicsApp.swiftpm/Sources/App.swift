@@ -2361,6 +2361,21 @@ final class AppModel: ObservableObject {
             try? d.write(to: file)
         }
         Judge.logMem("ONEQUERY done (\(secs) s): \(q)")
+        // DEVELOPER ONLY, on Reza's explicit request (12-18 13:05: save the heavier/fit albums so he can check them
+        // in Photos): Documents/save_albums.flag present -> each album of this run is saved as a NEW album
+        // "find pics - <name>". Add-only (PhotoLibrary.saveAlbum creates an album and adds photos; nothing is
+        // deleted or moved), and the flag is consumed so it can never save twice.
+        if DevTools.enabled, let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            let flag = dir.appendingPathComponent("save_albums.flag")
+            if FileManager.default.fileExists(atPath: flag.path) {
+                try? FileManager.default.removeItem(at: flag)
+                for r in results where !r.found.isEmpty {
+                    do { try await PhotoLibrary.saveAlbum(named: "find pics - \(r.name)", ids: r.found)
+                         Judge.logMem("SAVEDALBUM find pics - \(r.name): \(r.found.count) photos") }
+                    catch { Judge.logMem("SAVEDALBUM failed \(r.name): \(error)") }
+                }
+            }
+        }
         keepIndexingAfterDeveloperRun()
     }
 

@@ -3971,8 +3971,8 @@ pixels; the 900 px bar cannot be met and is stated), 4 photos per sheet, red box
 eval/vector_first_person/LABEL_PROTOCOL.txt 'tired' (clearly tired = match; neutral / eyes only squinting in sun / smiling =
 no_match; unsure when the face is too small to read; unsure counts as NOT a match). Every number carries its denominator.
 
-STAGE 1, THE CUT (cached Q0 scores). Strata of the 4,010 photos: Y = P >= 0.7 (589); K = kept by the top half but P < 0.7
-(1,423); D = dropped by the top half (1,998). Sample 16 photos per stratum with random.Random(73), eye-label them (48).
+STAGE 1, THE CUT (cached Q0 scores). Strata of the 4,010 photos: Y = P >= 0.7 (589, of which 540 are in A's top half);
+K = top half but P < 0.7 (1,472); D = neither (1,949) (disjoint; corrected from a first draft of this line before any label). Sample 16 photos per stratum with random.Random(73), eye-label them (48).
 Candidate cuts of a single look: A = today (rel > 0.5); B = rel > 0.5 AND P >= 0.7; C = P >= 0.7 alone (= the FACT rule).
 Estimate (stratified, weights = stratum sizes) kept count, eye precision, and eye-tired found (recall relative to A).
 ADOPT B (or C) over A iff est. precision >= A's + 0.10 AND est. tired-found >= 0.80 x A's. If the 48 labels hold fewer than 3

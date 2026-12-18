@@ -33,8 +33,10 @@ grep -E "error:" "$LOG" | sort -u | head -30 || true
 tail -3 "$LOG"
 [ "$RC" -eq 0 ] || { echo "ERROR: xcodebuild exited $RC (full log: $LOG)"; exit "$RC"; }
 
-APP=$(find "$HOME/Library/Developer/Xcode/DerivedData/FindPicsApp.swiftpm-"*/Build/Products/Release-iphoneos \
-        -maxdepth 1 -name "find pics.app" 2>/dev/null | head -1)
+# NEWEST build across both DerivedData names: Xcode 27 builds into FindPicsApp-<hash>, older Xcode into
+# FindPicsApp.swiftpm-<hash>; "head -1" picked the stale 11-23 app and installed it twice (12-18 04:20).
+APP=$(ls -dt "$HOME/Library/Developer/Xcode/DerivedData/FindPicsApp"*/Build/Products/Release-iphoneos/"find pics.app" \
+        2>/dev/null | head -1)
 [ -n "$APP" ] || { echo "ERROR: built .app not found"; exit 1; }
 echo "== built: $APP =="
 
@@ -46,7 +48,7 @@ echo "OK"
 
 # Pull the UDID by its SHAPE, not by column number: `devicectl list devices` leaves Hostname empty and the Name
 # column holds spaces ("Reza's iPhone"), so $3 landed on the literal "(UDID)" label and the install failed (10-11 21:16).
-UDID="${1:-$(xcrun devicectl list devices 2>/dev/null | grep -i iphone | grep -i connected \
+UDID="${1:-$(xcrun devicectl list devices 2>/dev/null | grep -i iphone | grep -iE "connected|available" | grep -iv simulated \
              | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' | head -1)}"
 [ -n "$UDID" ] || { echo "No connected iPhone found; install later with: xcrun devicectl device install app --device <UDID> \"$APP\""; exit 0; }
 echo "== installing on $UDID =="

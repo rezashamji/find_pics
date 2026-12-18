@@ -2475,6 +2475,7 @@ final class AppModel: ObservableObject {
                 try await self.execute(plan, exhaustive: exhaustive)
             } catch {
                 self.planNote = "Could not run this search: \(error)"
+                Judge.logMem("SEARCHFAIL phase=\(phase): \(error)")
                 #if DEBUG
                 self.planNote += " [phase: \(phase), error type: \(type(of: error))]"
                 #endif
@@ -2689,6 +2690,7 @@ final class AppModel: ObservableObject {
     private func loadPhotoJudge() async -> any PhotoJudge {
         // effectiveEngine, not engine: when the weights do not fit, the menu may still say qwen3vl/vote but Apple's
         // model is what runs, and loading ~2.5 GB here would be exactly the kill we are avoiding.
+        Judge.logMem("LOADPHOTOJUDGE engine=\(self.effectiveEngine) loaded=\(await self.visionJudge.isLoaded)")
         guard self.effectiveEngine == "qwen3vl" else { return activeJudge }
         if await self.visionJudge.isLoaded { return activeJudge }
 
@@ -2815,18 +2817,26 @@ final class AppModel: ObservableObject {
                 await ensureGroups()
                 let others = await people.otherGroups(excluding: refs)
                 let negatives = await people.negatives(for: person, owner: owner)    // faces marked "not them" [F8]
+                // A LOOK ("me looking tired") needs the photo judge, and nothing above loaded it: launch loads the
+                // planner, and only the non-person paths pass ensureJudge (loadPhotoJudge). Without this the walk
+                // reached the judge with container == nil and failed at once with "Judge Code=1" - measured 12-18
+                // 04:05 on "photos where I look tired" (0 photos judged). Load it here, after the plan (the planner
+                // is freed inside), and run the walk on the judge that actually loaded (Apple's if it did not fit).
+                Judge.logMem("PERSONBRANCH album \(k) look=\(album.judgeQuestion ?? "none") paired=\(pairScored[k] != nil)")
+                let personEngine = album.judgeQuestion == nil || pairScored[k] != nil ? engine
+                    : SearchEngine(index: index, embedder: embedder, judge: await self.loadPhotoJudge())
                 let ps: PersonScored
                 if let pre = pairScored[k] {
                     ps = pre                            // walked together with its pair, above
                 } else if let lp = lookPair, lp.0 == k,
-                          let both = try await engine.runPersonPair(
+                          let both = try await personEngine.runPersonPair(
                             album, earlierYearIfEmpty(libItems, placeOrLook(libItems, filterToPlace(libItems, plan.albums[lp.1]))).0,
                             refs: refs, others: others, negatives: negatives, update: { slot, r in Task { @MainActor in
                                 let kk = slot == 0 ? lp.0 : lp.1
                                 if kk < self.results.count { self.results[kk].judged = r.judged; self.results[kk].inScope = r.inScope } } }) {
                     ps = both.0; pairScored[lp.1] = both.1
                 } else {
-                    ps = try await engine.runPerson(album, refs: refs, others: others, negatives: negatives) { r in Task { @MainActor in
+                    ps = try await personEngine.runPerson(album, refs: refs, others: others, negatives: negatives) { r in Task { @MainActor in
                         if k < self.results.count { self.results[k].judged = r.judged; self.results[k].inScope = r.inScope } } }
                 }
                 personScores[k] = ps

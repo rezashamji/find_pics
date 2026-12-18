@@ -5216,3 +5216,10 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
   Caveat on Apple: its search page says "Some Results May Not Appear", and "Photos is analyzing your library" on
   no-result queries, so its own analysis may be unfinished on this phone.
   STOP RULE (written 10-10): Apple does NOT match find pics on 1-5, so it does not fire.
+- OVERNIGHT FILL (06:07-08:30), the Mac driving `#factsindex N` on the mirrored, locked phone in ~20-min chunks
+  (N varied, since #factsindex samples the library at a fixed stride and the same N re-picks the same photos):
+  967 / 36 / 997 / 1,020 / 1,041 / 1,054 / 943 written, 1.17-1.33 s each, thermal "serious" every chunk, never
+  critical. Library now 9,000 of 149,890 described (6.0%), up from 2,634 (1.8%) at the start of the night - 6,366
+  written tonight. iPhone Mirroring pauses after ~15 min with no input (the work just suspends and resumes); a tap on
+  an empty part of find pics every 8 min kept it connected.
+- Cluster tonight: 2 CPU jobs (fp_smoke 3 s, fp_du hit its 1 h limit before writing), 0 GPU-hours, nothing left running.

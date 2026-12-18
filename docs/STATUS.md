@@ -18,7 +18,8 @@ preferences, the Slurm and device rules, and where the old Claude conversations 
   **The flagship "me looking heavier vs me looking fit" produced albums for the first time** (38 min cold, ~9 min warm;
   57-58 / 60); the heavier top 9 look driven by camera angle.
 - **Locked phone**: under iPhone Mirroring the app is foreground and MLX runs (0.97 s/photo, thermal serious).
-  Not a product answer, but the Mac can fill Reza's own library overnight.
+  Not a product answer, but the Mac can fill Reza's own library overnight: 6,366 written 12-18, now 9,000 of 149,890
+  described (6.0%, was 1.8%).
 - Batching the writer, measured on the Mac (mlx-vlm): 2.11x at 8 photos per call; ~1.5-2x expected on the phone.
   Needs batched VLM generation in mlx-swift-lm.
 

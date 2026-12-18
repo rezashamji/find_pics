@@ -3995,3 +3995,17 @@ If none advances: the wording stays, say plainly that the 4B judge cannot rate '
 Nothing is ported to FindPicsCore unless a stage's rule above passes; a port needs golden parity (swift test green).
 Not testable here and left to Reza: the camera-angle bias of 'heavier' (no public labelled angle set; his weight-era labels
 are private) - reported, not fixed.
+
+73 STAGE 1 RESULT (12-18; labels eval/look_r73/labels_s1.txt written blind, key opened after; 48 photos, 12 sheets, native 500 px):
+| stratum (size) | clear-tired | no_match | unsure |
+|---|---|---|---|
+| Y: judge P >= 0.7 (589) | 0 / 16 | 5 | 11 |
+| K: top half but P < 0.7 (1,472) | 0 / 16 | 15 | 1 |
+| D: neither (1,949) | 0 / 16 | 14 | 2 |
+0 of 48 clearly tired, so by the pre-registered rule (< 3 clear-tired among the 48) NO CUT IS ADOPTED from stage 1: eye precision and
+recall of A, B and C are all 0 of their samples and cannot be told apart. Same as RESULTS 45 (0 of 16 judge-yes clearly tired).
+What the sheets show: 11 of the 16 judge-yes photos are unsure because the face is too small to read (DISBench faces: median 30 px
+for judge-yes vs 41 px for judge-no; yes-rate 18% for faces < 40 px, 11% for >= 40 px) - the judge says "yes" where nothing can be
+seen; the rest are neutral or looking-down faces. Nobody in the 48 is clearly tired (a sleeping baby, a heavy-lidded man at a party:
+unsure). Public Flickr people almost never look clearly tired, so this set cannot measure recall of a 'tired' cut; only a set with
+known tired photos could (none public here; Reza's own labels would).

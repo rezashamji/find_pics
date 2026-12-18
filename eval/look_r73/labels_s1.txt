@@ -1,0 +1,49 @@
+# RESULTS 73 stage 1, labels written blind from the sheets, before reading key_s1.json (sheet number label)
+01 1 no_match woman looking down, neutral
+01 2 no_match man looking down at a baby
+01 3 unsure face too small
+01 4 no_match baby, alert
+02 1 no_match
+02 2 no_match
+02 3 unsure face too small
+02 4 no_match
+03 1 unsure heavy-lidded, unsmiling at a party
+03 2 no_match small, sunglasses and hat
+03 3 unsure sleeping baby (asleep, not 'tired')
+03 4 unsure face too small
+04 1 unsure small, shouting
+04 2 unsure face too small
+04 3 no_match
+04 4 no_match box on a dog
+05 1 no_match
+05 2 no_match
+05 3 no_match
+05 4 no_match
+06 1 no_match mirror selfie, neutral
+06 2 no_match
+06 3 no_match serious, band uniform
+06 4 unsure face too small
+07 1 no_match blurred athlete
+07 2 no_match
+07 3 no_match
+07 4 no_match
+08 1 unsure face too small
+08 2 no_match neutral teen
+08 3 no_match
+08 4 no_match
+09 1 unsure face too small
+09 2 unsure reflection, tiny
+09 3 unsure newborn, eyes nearly closed
+09 4 no_match
+10 1 no_match
+10 2 unsure face too small
+10 3 no_match
+10 4 no_match
+11 1 no_match
+11 2 no_match
+11 3 no_match
+11 4 no_match
+12 1 no_match
+12 2 unsure face too small
+12 3 no_match
+12 4 no_match

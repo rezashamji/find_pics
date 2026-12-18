@@ -201,6 +201,7 @@ final class AppModel: ObservableObject {
     let judge = Judge()
     let people = PeopleStore()
     let subjects = SubjectStore()
+    let lookExamples = LookExampleStore()
     var embedder: Embedder?
     var faceEngine: FaceEngine?
     // "Who is X?" sheet (People.swift FacePicker)
@@ -218,6 +219,8 @@ final class AppModel: ObservableObject {
     @Published var peopleVersion = 0
     // "Show me Max" sheet (SearchView.swift SubjectAskSheet)
     @Published var askSubject = false
+    /// A look pair on screen that example photos can sharpen ("me heavier" vs "me fit"), and whether it already uses them.
+    @Published var lookPairOffer: LookPairOffer?
     @Published var pendingSubject: SubjectAsk?
     var owner = "me"
     var history: [String] = []
@@ -655,6 +658,7 @@ final class AppModel: ObservableObject {
     @discardableResult private func loadStores() async -> Bool {
         if storesLoaded { return true }
         let a = await people.load(), b = await subjects.load()
+        _ = await lookExamples.load()
         let c = await index.load(progress: { p in Task { @MainActor in self.indexConversion = p < 1 ? p : nil } })
         indexConversion = nil
         storesLoaded = a && b && c
@@ -2790,6 +2794,16 @@ final class AppModel: ObservableObject {
             && isLookQuestion(plan.albums[personIdx[0]].judgeQuestion) && isLookQuestion(plan.albums[personIdx[1]].judgeQuestion)
             ? (personIdx[0], personIdx[1]) : nil
         var pairScored: [Int: PersonScored] = [:]       // the pair's second album, scored by the shared walk
+        // EXAMPLE PHOTOS for the look pair (12-18): when the person picked some for each side, the pair is sorted by them
+        // (no judge); otherwise by the judge on body-visible photos. The offer lets the screen ask for examples.
+        var pairExamples: (a: [String], b: [String])? = nil
+        var exampleRes: PairByExamples? = nil
+        lookPairOffer = nil
+        if let lp = lookPair, let who = plan.albums[lp.0].person {
+            let na = plan.albums[lp.0].name, nb = plan.albums[lp.1].name
+            if let e = await lookExamples.get(person: who, nameA: na, nameB: nb), e.ready { pairExamples = e.oriented(first: na, second: nb) }
+            lookPairOffer = LookPairOffer(person: who, nameA: na, nameB: nb, using: pairExamples.map { ($0.a.count, $0.b.count) })
+        }
         var asked = false                       // one question per run (face picker or pet photos)
         let libItems = await index.libraryItems(order: Array(await index.entries.keys))
         let coverOnly = await index.coverFrameOnlyIds()     // videos not looked inside yet (FindPicsCore/LazyVideo.swift)
@@ -2838,11 +2852,21 @@ final class AppModel: ObservableObject {
                 // 04:05 on "photos where I look tired" (0 photos judged). Load it here, after the plan (the planner
                 // is freed inside), and run the walk on the judge that actually loaded (Apple's if it did not fit).
                 Judge.logMem("PERSONBRANCH album \(k) look=\(album.judgeQuestion ?? "none") paired=\(pairScored[k] != nil)")
-                let personEngine = album.judgeQuestion == nil || pairScored[k] != nil ? engine
+                let examplePair = pairExamples != nil && lookPair?.0 == k
+                let personEngine = album.judgeQuestion == nil || pairScored[k] != nil || examplePair ? engine
                     : SearchEngine(index: index, embedder: embedder, judge: await self.loadPhotoJudge())
                 let ps: PersonScored
                 if let pre = pairScored[k] {
                     ps = pre                            // walked together with its pair, above
+                } else if let lp = lookPair, lp.0 == k, let ex = pairExamples,
+                          let byEx = try await personEngine.runPersonPairByExamples(
+                            album, earlierYearIfEmpty(libItems, placeOrLook(libItems, filterToPlace(libItems, plan.albums[lp.1]))).0,
+                            examples: ex, refs: refs, others: others, negatives: negatives, update: { slot, r in Task { @MainActor in
+                                let kk = slot == 0 ? lp.0 : lp.1
+                                if kk < self.results.count { self.results[kk].judged = r.judged; self.results[kk].inScope = r.inScope } } }) {
+                    exampleRes = byEx
+                    ps = PersonScored(ids: byEx.ids, pYes: [:], unchecked: byEx.unchecked, note: byEx.note)
+                    pairScored[lp.1] = ps
                 } else if let lp = lookPair, lp.0 == k,
                           let both = try await personEngine.runPersonPair(
                             album, earlierYearIfEmpty(libItems, placeOrLook(libItems, filterToPlace(libItems, plan.albums[lp.1]))).0,
@@ -2908,6 +2932,16 @@ final class AppModel: ObservableObject {
         }
         // two opposite looks of the same person ("heavier" vs "fit"): split by the two groups the scores form
         let pk = personScores.keys.sorted()
+        if let ex = exampleRes, pk.count == 2 {
+            for (slot, k) in pk.enumerated() {
+                let mine = ex.side.filter { $0.value == slot }.map { $0.key }
+                self.results[k].found = mine.sorted { slot == 0 ? (ex.score[$0] ?? 0) > (ex.score[$1] ?? 0) : (ex.score[$0] ?? 0) < (ex.score[$1] ?? 0) }
+                self.results[k].judged = ex.compared; self.results[k].inScope = ex.eligible; self.results[k].done = true
+                self.results[k].note = "Paired with '\(plan.albums[pk[1 - slot]].name)': " + ex.note
+                    + " \(ex.side.values.filter { $0 == nil }.count) photo(s) were not clearly either."
+                    + (uncheckedFacesNote(ex.unchecked).map { " " + $0 } ?? "")
+            }
+        } else
         // only LOOKS are paired: two facts ("wearing glasses" / "not wearing glasses") each keep the judge's yes photos
         if pk.count == 2, plan.albums[pk[0]].person == plan.albums[pk[1]].person,
            isLookQuestion(plan.albums[pk[0]].judgeQuestion), isLookQuestion(plan.albums[pk[1]].judgeQuestion),
@@ -2925,6 +2959,7 @@ final class AppModel: ObservableObject {
                     self.results[k].found = split.filter { $0.value == slot }.map { $0.key }
                         .sorted { (personScores[k]!.pYes[$0] ?? 0) > (personScores[k]!.pYes[$1] ?? 0) }
                     self.results[k].note = "Paired with '\(plan.albums[pk[1 - slot]].name)': each photo goes to the album its scores clearly belong to; \(split.values.filter { $0 == nil }.count) photo(s) are in neither."
+                        + (personScores[k]?.note.isEmpty == false ? " " + personScores[k]!.note : "")
                         + (uncheckedFacesNote(personScores[k]?.unchecked ?? 0).map { " " + $0 } ?? "")
                 }
             }
@@ -2966,6 +3001,15 @@ final class AppModel: ObservableObject {
         if !momentNote.isEmpty { r.note = momentNote + " " + r.note }
         if !unknown.isEmpty { r.note += " Not known yet: \(unknown.joined(separator: ", ")) (pick their face once to include them)." }
         if k < results.count { results[k] = r }
+    }
+
+    /// The example photos for the look pair on screen were picked: remember them (per person and pair), run the search again.
+    func provideLookExamples(a: [String], b: [String]) {
+        guard let o = lookPairOffer, !a.isEmpty, !b.isEmpty else { return }
+        Task {
+            await lookExamples.add(LookExamples(person: o.person, nameA: o.nameA, nameB: o.nameB, idsA: a, idsB: b))
+            rerun()
+        }
     }
 
     /// The pet's / thing's photos were picked in the "Show me Max" sheet: remember them, run the same plan again.
@@ -3107,5 +3151,15 @@ struct RootView: View {
             }.padding()
         case .ready: SearchView()
         }
+    }
+}
+
+
+/// A look pair on screen ("me looking heavier" / "me looking fit") and what its example photos are, if any.
+struct LookPairOffer: Equatable {
+    var person: String, nameA: String, nameB: String
+    var using: (Int, Int)?
+    static func == (l: LookPairOffer, r: LookPairOffer) -> Bool {
+        l.person == r.person && l.nameA == r.nameA && l.nameB == r.nameB && l.using?.0 == r.using?.0 && l.using?.1 == r.using?.1
     }
 }

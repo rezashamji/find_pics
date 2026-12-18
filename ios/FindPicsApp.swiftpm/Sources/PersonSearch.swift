@@ -9,6 +9,59 @@ import UIKit
 
 /// `unchecked`: photos in scope whose faces came from a small read (not decided yet; FindPicsCore.matchPerson).
 /// `note`: a FACT person search's completeness statement (FindPicsCore.completenessNote), empty otherwise.
+/// What an example-photo look pair found: side 0 / 1 / nil per compared photo, and the score (cosine to A minus cosine to B).
+struct PairByExamples {
+    var ids: [String]; var side: [String: Int?]; var score: [String: Double]
+    var eligible: Int, compared: Int; var examplesUsed: (Int, Int); var separable: Bool; var unchecked: Int; var note: String
+}
+
+/// Person-crop vectors of photos already read, by photo and face box, so changing the examples does not read 800 photos
+/// again. In memory and on disk (the app's own container).
+actor CropVectorCache {
+    static let shared = CropVectorCache()
+    private var v: [String: [Float]] = [:]
+    private var loaded = false, dirty = false
+    private let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("cropvectors.json")
+    private func k(_ id: String, _ f: StoredFace) -> String { id + "|" + f.box.map { String(Int($0)) }.joined(separator: ",") }
+    private func load() {
+        if loaded { return }
+        loaded = true
+        if let d = try? Data(contentsOf: file), let m = try? JSONDecoder().decode([String: [Float]].self, from: d) { v = m }
+    }
+    func get(_ id: String, _ f: StoredFace) -> [Float]? { load(); return v[k(id, f)] }
+    func put(_ id: String, _ f: StoredFace, _ x: [Float]) { load(); v[k(id, f)] = x; dirty = true }
+    func save() {
+        guard dirty, let d = try? JSONEncoder().encode(v) else { return }
+        try? d.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); dirty = false
+    }
+}
+
+/// Example photos for a look pair, per person and pair of albums (the same pattern as SubjectStore).
+actor LookExampleStore {
+    private(set) var saved: [LookExamples] = []
+    private let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("lookexamples.json")
+    private var loaded = false
+    @discardableResult func load() -> Bool {
+        if loaded { return true }
+        if FileManager.default.fileExists(atPath: file.path) {
+            guard let d = try? Data(contentsOf: file), let s = try? JSONDecoder().decode([LookExamples].self, from: d) else { return false }
+            saved = s
+        }
+        loaded = true
+        return true
+    }
+    func get(person: String, nameA: String, nameB: String) -> LookExamples? {
+        guard load() else { return nil }
+        let key = lookExamplesKey(person: person, nameA: nameA, nameB: nameB)
+        return saved.first { $0.key == key }
+    }
+    func add(_ e: LookExamples) {
+        guard load() else { return }
+        saved.removeAll { $0.key == e.key }; saved.append(e)
+        if let d = try? JSONEncoder().encode(saved) { try? d.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+    }
+}
+
 struct PersonScored { var ids: [String]; var pYes: [String: Double]; var unchecked = 0; var note = "" }
 
 extension SearchEngine {
@@ -202,7 +255,16 @@ extension SearchEngine {
         let m = matchPerson(faces: f.emb, faceItem: f.item.map { num[$0]! }, faceChecked: f.item.map { !small.contains($0) },
                             nItems: ids.count, inScope: maskA, refs: r0, others: others, profile: SearchEngine.faceProfile,
                             negatives: negatives)
-        let ident = m.members, best = m.best
+        let best = m.best
+        // BODY-VISIBLE PHOTOS ONLY (12-18, Reza: the heavier album was FaceTime screenshots and close-up faces): a look
+        // is judged on a crop of the person, and a face with no body in the frame cannot show heavier or fit.
+        // FindPicsCore.bodyVisible infers it from the face box; with too few such photos the pair keeps all of them.
+        let bodyIdent = m.members.filter { SearchEngine.bodyShown(f.box[best[$0]]) }
+        let useBody = bodyIdent.count >= pairMin
+        let ident = useBody ? bodyIdent : m.members
+        let bodyNote = useBody
+            ? "Only photos where your body is in the frame count (\(bodyIdent.count.formatted()) of \(m.members.count.formatted()) photos of you)."
+            : "Too few photos show your whole body to filter by it, so all of them count."
         let pids = ident.map { ids[$0] }
         let faceOf = Dictionary(uniqueKeysWithValues: ident.map { (ids[$0], f.box[best[$0]]) })
         let boxOf = Dictionary(uniqueKeysWithValues: ident.map { (ids[$0], best[$0]) })
@@ -254,8 +316,91 @@ extension SearchEngine {
         Judge.logMem("PERSONFIRST pair \(a.name) | \(b.name): \(pA.count) photos asked both of \(pids.count) | "
                      + "PERSONPREFETCH \(h) ahead, \(mi) on the spot, \(d) for nothing | PERSONSPLIT "
                      + (await SearchEngine.personSplitLine()))
-        return (PersonScored(ids: pids, pYes: pA, unchecked: m.unchecked.count),
-                PersonScored(ids: pids, pYes: pB, unchecked: m.unchecked.count))
+        return (PersonScored(ids: pids, pYes: pA, unchecked: m.unchecked.count, note: bodyNote),
+                PersonScored(ids: pids, pYes: pB, unchecked: m.unchecked.count, note: bodyNote))
+    }
+
+    static func bodyShown(_ f: StoredFace) -> Bool {
+        bodyVisible(face: Rect(f.box[0], f.box[1], f.box[2], f.box[3]), imageW: f.imageW, imageH: f.imageH)
+    }
+
+    /// At most this many body-visible photos are read and embedded per pair search (each is a full-resolution read, the
+    /// slow part, ~8 s when the original is in iCloud); the walk spreads them over events (lookWalkOrder, capped per event).
+    static let exampleScanCap = 800, exampleEventCap = 6
+
+    /// TWO LOOKS FROM EXAMPLE PHOTOS (12-18). No judge: the person's body crop of each eligible photo is embedded by the
+    /// app's image embedder and assigned to the side whose example crops it is closer to (FindPicsCore.assignByExamples).
+    /// nil when the pair cannot share a scope or an example side has no usable photo (the caller then runs the judge pair).
+    func runPersonPairByExamples(_ a: Album, _ b: Album, examples: (a: [String], b: [String]), refs r0: [[Float]],
+                                 others: [[[Float]]], negatives: [[Float]] = [],
+                                 update: @escaping @Sendable (Int, AlbumResult) -> Void) async throws -> PairByExamples? {
+        let f = await index.allFaces()
+        let small = await index.uncheckedFaceItems()
+        let ids = Array(Set(f.item)).sorted()
+        let num = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        let items = await index.libraryItems(order: ids)
+        let maskA = scopeMask(items, a)
+        guard maskA == scopeMask(items, b) else { return nil }
+        // identity once over the whole library (the examples need not lie in the search's dates), then the scope
+        let m = matchPerson(faces: f.emb, faceItem: f.item.map { num[$0]! }, faceChecked: f.item.map { !small.contains($0) },
+                            nItems: ids.count, inScope: [Bool](repeating: true, count: ids.count), refs: r0, others: others,
+                            profile: SearchEngine.faceProfile, negatives: negatives)
+        let best = m.best, member = Set(m.members)
+        func vec(_ id: String, _ face: StoredFace) async throws -> [Float]? {
+            if let c = await CropVectorCache.shared.get(id, face) { return c }
+            guard let img = await SearchEngine.plainPersonCrop(id: id, face: face) else { return nil }
+            let v = try embedder.vector(of: img)
+            await CropVectorCache.shared.put(id, face, v)
+            return v
+        }
+        func exampleVectors(_ list: [String]) async throws -> [[Float]] {
+            var out = [[Float]]()
+            for id in list {
+                guard let i = num[id], member.contains(i), let v = try await vec(id, f.box[best[i]]) else { continue }
+                out.append(v)
+            }
+            return out
+        }
+        let exA = try await exampleVectors(examples.a), exB = try await exampleVectors(examples.b)
+        guard !exA.isEmpty, !exB.isEmpty else { return nil }
+        let candidates = m.members.filter { maskA[$0] && SearchEngine.bodyShown(f.box[best[$0]]) }
+        let pids = candidates.map { ids[$0] }
+        let faceOf = Dictionary(uniqueKeysWithValues: candidates.map { (ids[$0], f.box[best[$0]]) })
+        let taken = await index.entries
+        let ev = events(pids.map { taken[$0]?.taken })
+        let eventOf = Dictionary(uniqueKeysWithValues: zip(pids, ev.map(String.init)))
+        let seed = Int(truncatingIfNeeded: fnv1a64(a.person ?? a.name))
+        let walk = lookWalkOrder(ids: pids, eventOf: eventOf, seed: seed, cap: SearchEngine.exampleEventCap)
+            .prefix(SearchEngine.exampleScanCap).map { pids[$0] }
+        var resA = AlbumResult(name: a.name), resB = AlbumResult(name: b.name)
+        resA.inScope = walk.count; resB.inScope = walk.count
+        let prefetch = Prefetcher<CIImage> { id in
+            guard let face = faceOf[id] else { return nil }
+            return await SearchEngine.plainPersonCrop(id: id, face: face)
+        }
+        var vectors = [String: [Float]]()
+        for (n, id) in walk.enumerated() {
+            if Task.isCancelled { break }
+            var vv: [Float]? = await CropVectorCache.shared.get(id, faceOf[id]!)
+            if vv == nil {
+                await prefetch.want(Array(walk[n..<min(walk.count, n + 1 + SearchEngine.personLookahead)]))
+                if let img = await prefetch.take(id) {
+                    vv = try embedder.vector(of: img)
+                    await CropVectorCache.shared.put(id, faceOf[id]!, vv!)
+                }
+            }
+            if let v = vv { vectors[id] = v }
+            if (n + 1) % 10 == 0 { resA.judged = n + 1; resB.judged = n + 1; update(0, resA); update(1, resB) }
+        }
+        await prefetch.want([])
+        await CropVectorCache.shared.save()
+        let r = assignByExamples(vectors: vectors, examplesA: exA, examplesB: exB)
+        var note = "Sorted by your example photos (\(exA.count) + \(exB.count)), comparing the person crop of each photo; "
+            + "only photos where your body is in the frame count: \(vectors.count.formatted()) of \(candidates.count.formatted()) "
+            + "such photos were compared."
+        if !r.separable { note = "Your example photos look too alike to tell the two looks apart; pick clearer ones. " + note }
+        return PairByExamples(ids: Array(vectors.keys), side: r.side, score: r.score, eligible: candidates.count, compared: vectors.count,
+                              examplesUsed: (exA.count, exB.count), separable: r.separable, unchecked: m.unchecked.count, note: note)
     }
 
     /// WHERE A PERSON SEARCH'S TIME ACTUALLY GOES (M64/M66). The flagship has now failed to finish twice on the
@@ -314,7 +459,14 @@ extension SearchEngine {
         return out
     }
 
-    private static func redBoxCropInner(id: String, face: StoredFace, readSecs: inout Double) async -> CIImage? {
+    /// The same person crop WITHOUT the red box: what the image embedder sees when photos are compared with example
+    /// photos (a red rectangle would be part of every vector).
+    static func plainPersonCrop(id: String, face: StoredFace) async -> CIImage? {
+        var readS = 0.0
+        return await redBoxCropInner(id: id, face: face, readSecs: &readS, boxed: false)
+    }
+
+    private static func redBoxCropInner(id: String, face: StoredFace, readSecs: inout Double, boxed: Bool = true) async -> CIImage? {
         let cg: CGImage
         let r0 = Date()
         if let t = face.frameT {                 // a video: the frame the face was seen in
@@ -334,11 +486,13 @@ extension SearchEngine {
               let ctx = CGContext(data: nil, width: cw, height: ch, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.draw(sub, in: CGRect(x: 0, y: 0, width: cw, height: ch))
-        ctx.setStrokeColor(red: 1, green: 0, blue: 0, alpha: 1)
-        let lw = CGFloat(boxLineWidth(cropW: Double(cw), cropH: Double(ch))); ctx.setLineWidth(lw)
-        // CGContext origin is bottom-left; the box is in top-left coordinates
-        ctx.stroke(CGRect(x: box.x1 + Double(lw) / 2, y: Double(ch) - box.y2 + Double(lw) / 2,
-                          width: box.x2 - box.x1 - Double(lw), height: box.y2 - box.y1 - Double(lw)))
+        if boxed {
+            ctx.setStrokeColor(red: 1, green: 0, blue: 0, alpha: 1)
+            let lw = CGFloat(boxLineWidth(cropW: Double(cw), cropH: Double(ch))); ctx.setLineWidth(lw)
+            // CGContext origin is bottom-left; the box is in top-left coordinates
+            ctx.stroke(CGRect(x: box.x1 + Double(lw) / 2, y: Double(ch) - box.y2 + Double(lw) / 2,
+                              width: box.x2 - box.x1 - Double(lw), height: box.y2 - box.y1 - Double(lw)))
+        }
         return ctx.makeImage().map { CIImage(cgImage: $0) }
     }
 }

@@ -16,6 +16,7 @@ struct SearchView: View {
     @State var searchFieldUp = false
     /// M57(4): the public food-photo labelling sheet is open.
     @State var foodNotionOpen = false
+    @State var lookExamplesOpen = false         // example photos for a look pair
 
     var body: some View {
         NavigationStack {
@@ -76,6 +77,20 @@ struct SearchView: View {
                 }
                 ForEach(model.results) { r in
                     AlbumCard(r: r, groups: model.bursts[r.id] ?? [], opened: $opened, showing: $showing, saved: $saved)
+                }
+                if let offer = model.lookPairOffer, !model.busy {
+                    // the sheet hangs off this button (one .sheet per view; see the foodNotion button above)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button(offer.using == nil ? "Teach it with example photos" : "Change my example photos") { lookExamplesOpen = true }
+                            .buttonStyle(.borderedProminent)
+                        Text(offer.using.map { "Sorted by \($0.0) + \($0.1) photos you picked." }
+                             ?? "Pick a few photos of each look and these albums are sorted by them.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal)
+                    .sheet(isPresented: $lookExamplesOpen) {
+                        LookExamplesSheet(offer: offer) { a, b in lookExamplesOpen = false; model.provideLookExamples(a: a, b: b) }
+                    }
                 }
                 if model.lookingOn {
                     // RESULTS 44b: after the first answer the search keeps looking, paced by the phone's temperature
@@ -225,6 +240,34 @@ struct SearchView: View {
 }
 
 struct Shown: Identifiable { let id: String }
+
+/// "This is me heavier / this is me fit": a few example photos for each side of a look pair, remembered per person and pair.
+struct LookExamplesSheet: View {
+    let offer: LookPairOffer
+    let save: ([String], [String]) -> Void
+    @State var picksA: [PhotosPickerItem] = []
+    @State var picksB: [PhotosPickerItem] = []
+    var body: some View {
+        NavigationStack {
+            Form {
+                Text("Pick about 3 photos for each look, ones where your body is in the picture.").font(.headline)
+                Text("find pics then sorts your photos by which set they look more like, on this phone.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Section(offer.nameA) {
+                    PhotosPicker("Pick photos", selection: $picksA, maxSelectionCount: 6, matching: .images, photoLibrary: .shared())
+                    Text("\(picksA.count) photo(s) picked").font(.caption)
+                }
+                Section(offer.nameB) {
+                    PhotosPicker("Pick photos", selection: $picksB, maxSelectionCount: 6, matching: .images, photoLibrary: .shared())
+                    Text("\(picksB.count) photo(s) picked").font(.caption)
+                }
+                Button("Sort my photos") {
+                    save(picksA.compactMap { $0.itemIdentifier }, picksB.compactMap { $0.itemIdentifier })
+                }.disabled(picksA.isEmpty || picksB.isEmpty)
+            }.navigationTitle("Example photos")
+        }
+    }
+}
 
 /// "Show me Max: pick 1-3 clear photos of Max." A named pet / thing (FindPicsCore.namedSubjects); the picked photos are
 /// remembered on this phone and the same search runs again as a subject search.

@@ -24,6 +24,25 @@ preferences, the Slurm and device rules, and where the old Claude conversations 
 - Batching the writer, measured on the Mac (mlx-vlm): 2.11x at 8 photos per call; ~1.5-2x expected on the phone.
   Needs batched VLM generation in mlx-swift-lm.
 
+## LOOK PAIRS FROM EXAMPLE PHOTOS (built 12-18 evening; NOTHING MEASURED on Reza's library yet)
+- Why: "heavier vs fit" came out "tragic" (heavier: FaceTime screenshots, parents, close-up faces). A 4B judge sees one
+  red-box crop and cannot compare a person with themselves; many crops are faces with no body.
+- What: after a look-pair search a button "Teach it with example photos" opens a sheet: pick ~3 photos per look. Saved
+  per (person, pair of albums) in lookexamples.json. With examples the pair is sorted with NO judge: each body-visible
+  photo's person crop (no red box) is embedded by the app's image embedder and goes to the side whose examples it is closer
+  to (mean cosine to A minus to B), with a margin; else neither. If the examples are no farther apart than they are inside
+  a side, nothing is assigned and the note says so. Without examples: the judge pair as before, restricted to body-visible photos.
+- Body-visible rule (ios FindPicsCore/LookExamples.swift, twin src/findpics/look_examples.py): the app stores a FACE box
+  only, so a photo counts when face height is 3-22% of frame height AND the frame holds >= 2.5 face heights below the chin.
+  A proxy, not a person detector; thresholds are chosen by hand, not tuned.
+- Margin: 0.35 x the examples' own leave-one-out separation (floor 0.01; fixed 0.02 when a side has one example). Hand-set.
+- Photo date is NOT used (a date is not a look; no rule tuned to one person's dates).
+- Cost: reads at most 800 body-visible photos per search (event-spread walk, <= 6 per event), ~8 s each when the original
+  is in iCloud; vectors are cached on disk, so changing examples re-sorts without re-reading.
+- Tests: FindPicsCore LookExamplesTests; tests/test_look_examples.py pins the same numbers on the Python twin.
+- Open: measure on Reza's labelled photos once he picks examples (precision of each album by eye); the 2.5 / 22% thresholds
+  and the margin share are untested guesses.
+
 ## What it is
 An iPhone app. You type what you want ("me looking heavier vs me looking fit", "food photos", "my dog Max at the
 beach") and it finds those photos and videos on the phone, makes them into albums when you tap Save, and says how

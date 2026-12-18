@@ -3954,3 +3954,44 @@ same prompt / sampling) on 50 of his photos at writer side L = 448, 336, 280 - t
 interleaved in rotations (448, 336, 280, 336, 280, 448, ...) so heat hits all three alike; report per L median / p90
 model s, read s, thermal. RULE: stage 1 (cluster quality: regenerate dev lines at the cheaper L, NJ and R59d F1 vs 448)
 runs only for an L with median model time <= 0.80 x the 448 median; otherwise smaller images are not worth testing.
+
+## 73. LOOK person albums are weak ("tired": 4 of the first 12 right; "heavier" top 9 driven by camera angle): why, and candidate fixes - PRE-REGISTRATION (12-18 ~14:00, before any eye label of this entry and before any new judge score)
+Problem (phone, 12-18, JOURNAL 12-18 ~05:00): "photos where I look tired" kept 240 of 480 judged photos and 4 of the top 12 were
+right (7 wrong, mostly gym/mirror selfies). Single-look albums keep `rel > rel_cut` (0.5): the top half BY RANK of the person's
+judged photos (engine.person_keep, FindPicsCore personAlbumFound, PersonFirst.singlePartial), whatever the judge said.
+DIAGNOSIS ALREADY COMPUTED (zero eye labels; cached phone judge Qwen3-VL-4B on the 32 public DISBench people, 4,010 photos,
+"Does the person in the red box look tired?" = Q0, RESULTS 45 / eval/vector_first_person pp parquets, whole-person ranks):
+P >= 0.7 on 589 of 4,010 (14.7%); the top-half rule keeps 2,012 (50.2%) of which 1,284 (63.8% of the kept) have P < 0.3 - the
+album mostly holds photos the judge itself answers NO to. RESULTS 45 already found 0 of 16 judge-yes photos clearly tired by
+eye (9 unsure), so the signal itself is also in doubt. Two separate questions: (1) the CUT, (2) the QUESTION WORDING.
+
+Eye labels: me, blind (sheets shuffled, no P / stratum / wording shown; key opened only after every label of a stage is
+written), native pixels of the public DISBench photos (the 500 px long side is all the data has; the judge sees the same
+pixels; the 900 px bar cannot be met and is stated), 4 photos per sheet, red box on the person, criteria of
+eval/vector_first_person/LABEL_PROTOCOL.txt 'tired' (clearly tired = match; neutral / eyes only squinting in sun / smiling =
+no_match; unsure when the face is too small to read; unsure counts as NOT a match). Every number carries its denominator.
+
+STAGE 1, THE CUT (cached Q0 scores). Strata of the 4,010 photos: Y = P >= 0.7 (589); K = kept by the top half but P < 0.7
+(1,423); D = dropped by the top half (1,998). Sample 16 photos per stratum with random.Random(73), eye-label them (48).
+Candidate cuts of a single look: A = today (rel > 0.5); B = rel > 0.5 AND P >= 0.7; C = P >= 0.7 alone (= the FACT rule).
+Estimate (stratified, weights = stratum sizes) kept count, eye precision, and eye-tired found (recall relative to A).
+ADOPT B (or C) over A iff est. precision >= A's + 0.10 AND est. tired-found >= 0.80 x A's. If the 48 labels hold fewer than 3
+clear-tired photos in total, no cut can be called right or wrong by eye: report that, adopt NOTHING from stage 1.
+Guard on a relative look that has real prevalence (IMDB-WIKI eras, cached 9B P, 239 face-filtered crops, RESULTS 49c(b)
+albums): B must keep >= 90% of A's era-correct photos of the single 'looking heavier' album (A = 85 heavy-era + 35 lean) and
+may not lower its era precision (.71); otherwise B is rejected whatever stage 1 says.
+
+STAGE 2, THE WORDING (new judge scores). The same phone judge (models/q3vl4b_real, vLLM, red-box crop, kind gpu_small), the
+same 4,010 photos, three new questions about the person in the red box:
+  Q1 "Does the person in the red box look exhausted, with drooping eyelids, bags under the eyes, a yawn, or a slumped posture?"
+  Q2 "Is the person in the red box yawning, or do their eyes look heavy and half-closed from tiredness?"
+  Q3 "Does the person in the red box look worn out and in need of sleep?"
+Per wording (and Q0) take each person's single highest-P photo (ties: smaller item_id): 32 photos. Eye-label the union of
+the four top-1 sets (<= 128) blind. Metric = precision of those 32 (unsure = no), Q0 included, paired by person.
+A wording ADVANCES iff precision >= 0.40 (>= 13 of 32) AND it beats Q0's top-1 precision by >= +0.25 with the 95% bootstrap
+CI (resampling the 32 people, 2,000 draws) of the paired difference above 0. The best advancing wording (highest precision,
+ties: lower number) is then measured deeper (STAGE 3, pre-registered below before any stage-3 label is written).
+If none advances: the wording stays, say plainly that the 4B judge cannot rate 'tired' on public photos at this resolution.
+Nothing is ported to FindPicsCore unless a stage's rule above passes; a port needs golden parity (swift test green).
+Not testable here and left to Reza: the camera-angle bias of 'heavier' (no public labelled angle set; his weight-era labels
+are private) - reported, not fixed.

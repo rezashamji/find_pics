@@ -179,9 +179,21 @@ public func isLookQuestion(_ q: String?) -> Bool {
 /// stream_album person branch): a LOOK keeps the top half of this person's own photos (withinPersonRank > 0.5); a FACT
 /// keeps what the judge said yes to (P >= accept). Until 10-12 facts kept "top half OR P >= accept", which put half of
 /// the person's photos into "wearing a pink helmet" with P <= 0.11 (RESULTS 49b). Sorted by P(yes), highest first.
+/// A look that is a STATE a single photo shows on its own ("tired", "sleepy", "happy", "sad"), not a COMPARISON with
+/// the person's other photos ("heavier", "fitter", "slimmer"). 12-18: "photos where I look tired" kept the top half by
+/// rank - 240 of 480 judged on the phone, and on 32 public people 1,284 of 2,012 kept had P < 0.3 (RESULTS 73) - so it
+/// showed photos the judge said NO to. A state keeps what the judge said yes to, like a fact; a comparison stays relative.
+let lookStatePattern = #"(?i)\b(tired|exhausted|sleepy|happy|sad)\b"#
+let lookComparisonPattern = #"(?i)\b(heavier|fitter|slimmer|thinner|skinnier|leaner|fatter|chubbier|healthier|happier|sadder|older|younger)\b"#
+public func isLookState(_ q: String?) -> Bool {
+    guard let q, isLookQuestion(q) else { return false }
+    return q.range(of: lookStatePattern, options: .regularExpression) != nil
+        && q.range(of: lookComparisonPattern, options: .regularExpression) == nil
+}
+
 public func personAlbumFound(pYes: [String: Double], question: String?, accept: Double) -> [String] {
     let keep: [String]
-    if isLookQuestion(question) {
+    if isLookQuestion(question) && !isLookState(question) {
         let rel = withinPersonRank(pYes)
         keep = pYes.keys.filter { (rel[$0] ?? 0) > 0.5 }
     } else {

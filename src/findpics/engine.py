@@ -683,7 +683,19 @@ def person_keep(p, rel, question: str | None, th: "Thresholds") -> np.ndarray:
     with P <= 0.11 (RESULTS 49b, 0/28 viewed showed the item); RESULTS 49c measures the change. FindPicsCore
     personAlbumFound is the same rule."""
     p = np.asarray(p, float); rel = np.asarray(rel, float)
-    return rel > th.rel_cut if is_look_question(question) else p >= th.judge_accept
+    relative = is_look_question(question) and not is_look_state(question)
+    return rel > th.rel_cut if relative else p >= th.judge_accept
+
+
+# 12-18: a look that is a STATE one photo shows ("tired", "sleepy", "happy", "sad") keeps the judge's yes like a fact;
+# only COMPARISONS ("heavier", "fitter") stay relative. The top-half rule kept photos the judge said no to: 1,284 of
+# 2,012 kept had P < 0.3 on 32 public people (RESULTS 73). Parity: FindPicsCore isLookState (Pairing.swift).
+LOOK_STATE = re.compile(r"(?i)\b(tired|exhausted|sleepy|happy|sad)\b")
+LOOK_COMPARISON = re.compile(r"(?i)\b(heavier|fitter|slimmer|thinner|skinnier|leaner|fatter|chubbier|healthier|happier|sadder|older|younger)\b")
+
+
+def is_look_state(q: str | None) -> bool:
+    return is_look_question(q) and bool(LOOK_STATE.search(q)) and not LOOK_COMPARISON.search(q)
 
 
 PAIR_MARGIN = 0.3   # "A vs B" of the same person: a photo goes to A only if it ranks >= 0.3 higher for A than for B

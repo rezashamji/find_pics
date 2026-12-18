@@ -33,4 +33,15 @@ final class PersonRuleTests: XCTestCase {
         XCTAssertEqual(personAlbumFound(pYes: low, question: "Is this a selfie?", accept: 0.7), [])
         XCTAssertEqual(personAlbumFound(pYes: [:], question: "Is this a selfie?", accept: 0.7), [])
     }
+
+    func testLookStatesKeepOnlyJudgeYes() {
+        // 12-18: a STATE ("tired") keeps P >= accept like a fact; a COMPARISON ("heavier") keeps the top half by rank.
+        let p: [String: Double] = ["a": 0.95, "b": 0.75, "c": 0.4, "d": 0.2, "e": 0.1, "f": 0.05]
+        XCTAssertEqual(personAlbumFound(pYes: p, question: "Does the person in the red box look tired?", accept: 0.7), ["a", "b"])
+        XCTAssertEqual(personAlbumFound(pYes: ["c": 0.4, "d": 0.2], question: "Does the person in the red box look tired?", accept: 0.7), [])
+        XCTAssertEqual(personAlbumFound(pYes: p, question: "Is the person in the red box looking heavier?", accept: 0.7), ["a", "b", "c"])
+        XCTAssertTrue(isLookState("Does the person look sleepy?"))
+        XCTAssertFalse(isLookState("Does the person look happier than usual?"))
+        XCTAssertFalse(isLookState("Is the person wearing a hat?"))
+    }
 }

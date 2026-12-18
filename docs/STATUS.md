@@ -1,4 +1,4 @@
-# find pics: where things stand (updated 2026-11-23)
+# find pics: where things stand (updated 2026-12-18)
 
 This is the one current status page. PLAN.md (last updated 10-16), MORNING_REPORT.md (10-04) and the older parts of
 README.md are history; where they disagree with this page, this page wins. Day-by-day detail is in JOURNAL.md, and the
@@ -6,6 +6,21 @@ cluster <-> Mac task queue is docs/MAC_INBOX.md (its OPEN section is stale; this
 
 New to the project? Read ../HANDOFF.md first (written 11-23 + 12-18): goals, mechanism, conventions, Reza's
 preferences, the Slurm and device rules, and where the old Claude conversations are. Then come back here.
+
+## Night of 12-18 (one session now does both halves; details in JOURNAL.md 12-18)
+- **Head-to-head vs Apple Photos, first read** (10 fixed queries, top 12, labelled from the mirrored screen - not blind,
+  below the 900 px bar): everyday queries 1-5 find pics 54/60 right vs Apple 35/60, all answered in 17-78 s with no
+  judge. Apple wins "the whiteboard with the diagram" (7 vs 3), near-tie on passport/ID (6 vs 5), returns nothing for
+  heavier-vs-fit, tired (0/2) and the dumplings night. The 10-10 stop rule does NOT fire. Reza still has to label
+  6-10 where only he knows the answer (which whiteboard, which night, his weight history).
+- **Person LOOK searches were broken** (never loaded the photo judge: "Judge Code=1", 0 photos judged). Fixed.
+  "Look tired": first answer 1,187 s, 2.74 s/photo; 240 of 480 judged kept - the cut looks lax (4/12 right).
+  **The flagship "me looking heavier vs me looking fit" produced albums for the first time** (38 min cold, ~9 min warm;
+  57-58 / 60); the heavier top 9 look driven by camera angle.
+- **Locked phone**: under iPhone Mirroring the app is foreground and MLX runs (0.97 s/photo, thermal serious).
+  Not a product answer, but the Mac can fill Reza's own library overnight.
+- Batching the writer, measured on the Mac (mlx-vlm): 2.11x at 8 photos per call; ~1.5-2x expected on the phone.
+  Needs batched VLM generation in mlx-swift-lm.
 
 ## What it is
 An iPhone app. You type what you want ("me looking heavier vs me looking fit", "food photos", "my dog Max at the

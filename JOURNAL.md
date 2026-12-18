@@ -5172,3 +5172,47 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
 - CORRECTION to HANDOFF.md 3 / 5.6: pre-answering common questions at night is NOT unbuilt-and-best; it was evaluated
   and REJECTED by its own pre-registered rule (D3, JOURNAL ~4809 and MAC_INBOX 943: "no night-time pre-answering
   (neither reading qualifies)").
+
+## MAC 12-18 ~05:00 the locked phone writes descriptions under iPhone Mirroring; person looks were broken; head-to-head run
+- LOCKED PHONE, ANSWERED: with the phone locked and shown in iPhone Mirroring on the Mac, the app counts as foreground
+  and MLX runs on the GPU. `#factsindex 300` (launched from the Mac with devicectl - launching a locked phone works
+  while it is mirrored, refused on 11-23 without mirroring): 291 written in 283.3 s, 0.97 s each (read 0.02, model
+  0.85-0.94), thermal "serious" throughout, never critical. 2,925 of 149,890 described after it. Not a product answer
+  (users will not mirror), but it lets the Mac fill Reza's own library overnight. iOS's charger task did NOT fire from
+  03:21 to 03:43 while the app sat mirrored; mirroring dropped once by itself (03:13-03:21) and paused once (04:4x).
+- BUG, FIXED (e5eb8f32): every person LOOK search ("me looking tired", "heavier vs fit") failed at once with
+  "Judge Code=1" and 0 photos judged. The person path built its engine on activeJudge without ever loading it (only the
+  non-person paths pass ensureJudge = loadPhotoJudge), and each fresh plan unloads the photo judge before planning, so it
+  was essentially never loaded. Log after the fix: "LOADPHOTOJUDGE engine=qwen3vl loaded=false" then LOADED OK.
+  This is why the flagship query had never produced an answer on the phone.
+- FIRST LOOK ANSWER EVER, "photos where I look tired": 1,187 s to a first answer, 480 judged of 42,296 face-matched,
+  2.74 s per photo including the red-box crop (read-ahead: 480 read ahead, 0 on the spot; read 0.54 s, judge 1.78-2.20 s)
+  - not the 11.12 s the handoff assumed. 240 of 480 judged were kept: the cut looks lax (see the labels below).
+- Build traps on Xcode 27.3: the Metal Toolchain is now a separate download (`xcodebuild -downloadComponent
+  MetalToolchain`, 839 MB); DerivedData moved from FindPicsApp.swiftpm-<hash> to FindPicsApp-<hash>, so
+  build_device_entitled.sh's `head -1` installed the stale 11-23 app twice (fixed: newest by mtime); its phone lookup
+  now accepts "available (paired)".
+- HEAD-TO-HEAD vs APPLE PHOTOS (F6), the ten queries fixed on 10-10, typed verbatim into both apps on the phone; top 12
+  in reading order, labelled by me from the mirrored screen (NOT blind, and NOT at >= 900 px: thumbnails ~180 px plus
+  zooms - below CLAUDE.md's bar, so treat these as a first read, not a verified result). Right / 12:
+    1 dog: find pics 8 (3 wrong, 1 unsure) vs Apple 4 (4 of its misses are text screenshots matching the words)
+    2 food: 11 vs 4 (rule: food is the main subject, applied to both)
+    3 selfies: 11 vs 11
+    4 beach: 12 vs 9
+    5 sunset: 12 vs 7
+    -> 1-5: find pics 54/60, Apple 35/60. find pics answered each in 17-78 s with NO judge (quick check only).
+    6 heavier vs fit: FIRST ANSWER EVER - 2,303 s on the first run (240 photos asked both questions of 55,687 face-
+      matched; 12.4 s/photo read = full-size iCloud downloads over 5G, judge 0.74 s), heavier 58 / fit 60 / 122 in
+      neither; ~9 min on a rerun once the photos were local. Heavier top 9 only (mirroring cannot scroll that view; the
+      fit album was not seen): 4 clearly wrong (another person, a hand, his father, a FaceTime screenshot), 5 low-angle
+      close-ups of him - the "heavier" call looks driven by camera angle. True labels need Reza. Apple: no photos.
+    7 look tired: 4/12 (7 wrong, mostly gym/mirror selfies) vs Apple 0 of 2 (two photos of printed text)
+    8 the whiteboard with the diagram: a diagram clearly visible in 3/12 vs Apple 7/12 - Apple wins; WHICH board is
+      "the" one needs Reza
+    9 my passport or ID: 5 vs 6 (both show other people's documents)
+    10 the night we got dumplings: 7/9 show dumplings (only 9 visible) but from many occasions - it does not pick out
+      a night; Apple: no photos
+  Supplementary, not pre-registered: Apple "dog" (one word) 3/12 - worse than the phrase.
+  Caveat on Apple: its search page says "Some Results May Not Appear", and "Photos is analyzing your library" on
+  no-result queries, so its own analysis may be unfinished on this phone.
+  STOP RULE (written 10-10): Apple does NOT match find pics on 1-5, so it does not fire.

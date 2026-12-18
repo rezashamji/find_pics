@@ -473,9 +473,16 @@ extension SearchEngine {
             guard let ci = await VideoFrames.frame(id, at: t), let c = CIContext().createCGImage(ci, from: ci.extent) else { return nil }
             cg = c
         } else {
-            // full resolution only (an iCloud original is downloaded when allowed); never a smaller stand-in
-            guard case .full(let ui) = await PhotoLibrary.read(id, side: 1280, purpose: .judge), let c = ui.cgImage else { return nil }
-            cg = c
+            // the JUDGE's red-box crop: full resolution only (an iCloud original is downloaded when allowed); never a
+            // smaller stand-in. A PLAIN crop only feeds the image embedder (224 px input), so the phone's local copy
+            // (~480-640 px, no download) is enough - 12-18: the example sort read up to 800 iCloud originals, ~8 s each.
+            if !boxed, let local = await PhotoLibrary.image(id, side: 640, network: false), let c = local.cgImage,
+               max(c.width, c.height) >= 320 {
+                cg = c
+            } else {
+                guard case .full(let ui) = await PhotoLibrary.read(id, side: 1280, purpose: .judge), let c = ui.cgImage else { return nil }
+                cg = c
+            }
         }
         readSecs = Date().timeIntervalSince(r0)
         let sx = Double(cg.width) / face.imageW, sy = Double(cg.height) / face.imageH

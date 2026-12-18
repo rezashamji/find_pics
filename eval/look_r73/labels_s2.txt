@@ -1,0 +1,70 @@
+# RESULTS 73 stage 2, labels written blind from the sheets, before reading key_s2.json
+01 1 unsure dark
+01 2 unsure man lying on sand, eyes shut (resting)
+01 3 no_match tiny
+01 4 unsure tiny
+02 1 unsure man lying on couch
+02 2 no_match smiling in tent
+02 3 no_match woman looking down at baby
+02 4 unsure tiny
+03 1 unsure tiny
+03 2 no_match girl eyes lowered, grumpy
+03 3 unsure tiny
+03 4 no_match guitarist looking down
+04 1 no_match
+04 2 no_match reclining, sunglasses
+04 3 unsure tiny
+04 4 unsure tiny
+05 1 no_match
+05 2 no_match laughing
+05 3 unsure mouth wide, eyes shut: yawn or laugh
+05 4 no_match
+06 1 no_match
+06 2 unsure dark
+06 3 unsure eyes down, dark close-up
+06 4 no_match laughing
+07 1 no_match
+07 2 no_match
+07 3 unsure hand at mouth, eyes shut
+07 4 unsure tiny
+08 1 unsure asleep in tent
+08 2 unsure small, lying on field
+08 3 no_match
+08 4 no_match box on a dog
+09 1 no_match gentle smile, head on hand
+09 2 no_match
+09 3 no_match
+09 4 no_match neutral
+10 1 match heavy-lidded, in bed, sleepy
+10 2 no_match
+10 3 no_match
+10 4 unsure tiny
+11 1 unsure tiny
+11 2 unsure sleeping newborn
+11 3 unsure neutral at computer
+11 4 unsure tiny
+12 1 no_match
+12 2 no_match
+12 3 unsure tiny
+12 4 unsure tiny
+13 1 no_match
+13 2 unsure tiny
+13 3 no_match
+13 4 no_match
+14 1 no_match
+14 2 no_match
+14 3 unsure sleeping baby
+14 4 no_match squinting in sun
+15 1 unsure tiny
+15 2 no_match
+15 3 match woman in hospital bed, exhausted
+15 4 no_match
+16 1 no_match
+16 2 no_match
+16 3 unsure face hidden by cap, hand on cheek
+16 4 no_match box on a dog
+17 1 no_match
+17 2 unsure baby
+17 3 no_match
+17 4 no_match
+18 1 no_match

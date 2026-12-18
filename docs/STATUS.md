@@ -13,6 +13,7 @@ preferences, the Slurm and device rules, and where the old Claude conversations 
   judge. Apple wins "the whiteboard with the diagram" (7 vs 3), near-tie on passport/ID (6 vs 5), returns nothing for
   heavier-vs-fit, tired (0/2) and the dumplings night. The 10-10 stop rule does NOT fire. Reza still has to label
   6-10 where only he knows the answer (which whiteboard, which night, his weight history).
+- **LOOK quality, RESULTS 73**: a single look keeps the top half by rank (about 50% kept whatever the judge says). Tested on 32 public people with blind eye labels: no cut and no new wording (3 tried) finds 'tired' (top-1 right 2 / 2 / 1 / 1 of 32; bar 13). Nothing adopted; the 4B judge does not see tiredness at this resolution. Needs Reza's own labels; 'heavier' camera-angle bias untested.
 - **Person LOOK searches were broken** (never loaded the photo judge: "Judge Code=1", 0 photos judged). Fixed.
   "Look tired": first answer 1,187 s, 2.74 s/photo; 240 of 480 judged kept - the cut looks lax (4/12 right).
   **The flagship "me looking heavier vs me looking fit" produced albums for the first time** (38 min cold, ~9 min warm;

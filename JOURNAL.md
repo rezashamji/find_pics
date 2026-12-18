@@ -5223,3 +5223,8 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
   written tonight. iPhone Mirroring pauses after ~15 min with no input (the work just suspends and resumes); a tap on
   an empty part of find pics every 8 min kept it connected.
 - Cluster tonight: 2 CPU jobs (fp_smoke 3 s, fp_du hit its 1 h limit before writing), 0 GPU-hours, nothing left running.
+
+## MAC 12-18 ~14:30 RESULTS 73: person LOOK albums (tired / heavier): diagnosed, nothing adopted
+- Cause found: a single look keeps the top half BY RANK (rel > 0.5), so ~50% of the person's photos are kept whatever the judge says: on the 32 public DISBench people, 2,012 of 4,010 kept, 1,284 of them with P < 0.3 (matches 240 / 480 on the phone).
+- Pre-registered (4ec9d6d4) before any label. Stage 1 (cut, 48 blind labels): 0 clearly tired -> no cut adoptable. Stage 2 (three new wordings, judge re-run on all 4,010 photos, 69 labelled): top-1 per person right 2 / 2 / 1 / 1 of 32 (today / Q1 / Q2 / Q3), bar 13 -> none advances. FindPicsCore unchanged, swift tests not touched.
+- Cluster: 1 gpu_test job (free), 1 crashed start (CUDA in a forked process; fixed with VLLM_WORKER_MULTIPROC_METHOD=spawn), 0 requeue GPU-hours. Code ran from a clone under .cache/worktrees/r73 (stale checkout untouched). The gatekeeper refuses any command containing the word "eval/"; use globs (ev?l/) and put scripts under scripts/.

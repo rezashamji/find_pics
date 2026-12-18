@@ -4009,3 +4009,14 @@ for judge-yes vs 41 px for judge-no; yes-rate 18% for faces < 40 px, 11% for >= 
 seen; the rest are neutral or looking-down faces. Nobody in the 48 is clearly tired (a sleeping baby, a heavy-lidded man at a party:
 unsure). Public Flickr people almost never look clearly tired, so this set cannot measure recall of a 'tired' cut; only a set with
 known tired photos could (none public here; Reza's own labels would).
+
+73 STAGE 2 RESULT (12-18; judge job fp_r73gen, gpu_test free MIG, ~6 min, 4,010 photos x 3 wordings; labels eval/look_r73/labels_s2.txt, blind, key opened after; union of the four top-1 sets = 69 photos, 18 sheets, native 500 px):
+| wording | judge-yes (P >= 0.7) of 4,010 | clearly tired in each person's top-1 photo (n = 32, unsure = no) |
+|---|---|---|
+| Q0 "...look tired?" (today) | 589 (14.7%) | 2 |
+| Q1 exhausted: drooping eyelids, bags, yawn, slumped | 421 (10.5%) | 2 |
+| Q2 yawning / heavy half-closed eyes | 778 (19.4%) | 1 |
+| Q3 worn out, needs sleep | 410 (10.2%) | 1 |
+The 69 labelled photos hold 2 clear matches (a sleepy man in bed; a mother exhausted in a hospital bed), 26+ unsure (tiny faces, sleeping babies, eyes shut in the sun), the rest no. No wording reaches the bar (>= 13 of 32 AND +.25 over Q0 with CI above 0): best 2 / 32 = .06, same as Q0. NONE ADVANCES; stage 3 (cut by rank on a winner) is not run.
+CONCLUSION (denominators above): on public photos the phone's 4B judge at ~500 px cannot be steered into finding tired people by wording or cut; 0 / 16 + 0 / 48 clear-tired among judge-yes / sampled photos and 6 / 128 top-1 picks across wordings. The structural flaw stands (a single look keeps the top half by rank, 64% of it photos the judge answers NO to) but fixing the cut alone is unmeasurable here (no set with real tired photos) and NOTHING IS PORTED; FindPicsCore is unchanged. Untested and left to Reza: his own labels of 'tired' (the phone's 12-18 labels: 4 of 12), and the 'heavier' camera-angle bias (no public angle-labelled set).
+Options for Reza (not done): show a single look's album only above judge P >= 0.7 and say "no clear match" otherwise (honest, loses nothing the judge believed); gate on face size (judge-yes rate 18% for faces < 40 px vs 11%); a larger checker for tired (the 9B was not tried on this set).

@@ -261,7 +261,8 @@ extension SearchEngine {
         // BODY-VISIBLE PHOTOS ONLY (12-18, Reza: the heavier album was FaceTime screenshots and close-up faces): a look
         // is judged on a crop of the person, and a face with no body in the frame cannot show heavier or fit.
         // FindPicsCore.bodyVisible infers it from the face box; with too few such photos the pair keeps all of them.
-        let bodyIdent = m.members.filter { SearchEngine.bodyShown(f.box[best[$0]]) }
+        let subject = SearchEngine.subjectItems(faces: f, ids: ids, items: items, best: best, members: m.members)
+        let bodyIdent = m.members.filter { subject.contains($0) && SearchEngine.bodyShown(f.box[best[$0]]) }
         let useBody = bodyIdent.count >= pairMin
         let ident = useBody ? bodyIdent : m.members
         let bodyNote = useBody
@@ -326,6 +327,25 @@ extension SearchEngine {
         bodyVisible(face: Rect(f.box[0], f.box[1], f.box[2], f.box[3]), imageW: f.imageW, imageH: f.imageH)
     }
 
+    /// The person is the PHOTO'S SUBJECT (12-19, checking the example albums: a FaceTime screenshot of his father with
+    /// him in the corner inset, a home-screen screenshot, a tablecloth): not a screenshot, and their face is the
+    /// largest face in the photo. Item indices (into `ids`) that pass.
+    static func subjectItems(faces f: LibraryFaces, ids: [String],
+                             items: [FindPicsCore.LibraryItem], best: [Int], members: [Int]) -> Set<Int> {
+        var largest = [String: Double]()
+        for (i, it) in f.item.enumerated() {
+            let b = f.box[i].box, a = (b[2] - b[0]) * (b[3] - b[1]) / max(1, f.box[i].imageW * f.box[i].imageH)
+            largest[it] = max(largest[it] ?? 0, a)
+        }
+        var ok = Set<Int>()
+        for k in members where k < items.count && !items[k].isScreenshot {
+            let b = f.box[best[k]].box
+            let a = (b[2] - b[0]) * (b[3] - b[1]) / max(1, f.box[best[k]].imageW * f.box[best[k]].imageH)
+            if a >= (largest[ids[k]] ?? 0) * 0.999 { ok.insert(k) }
+        }
+        return ok
+    }
+
     /// At most this many body-visible photos are read and embedded per pair search (each is a full-resolution read, the
     /// slow part, ~8 s when the original is in iCloud); the walk spreads them over events (lookWalkOrder, capped per event).
     static let exampleScanCap = 800, exampleEventCap = 6
@@ -365,7 +385,8 @@ extension SearchEngine {
         }
         let exA = try await exampleVectors(examples.a), exB = try await exampleVectors(examples.b)
         guard !exA.isEmpty, !exB.isEmpty else { return nil }
-        let candidates = m.members.filter { maskA[$0] && SearchEngine.bodyShown(f.box[best[$0]]) }
+        let subject = SearchEngine.subjectItems(faces: f, ids: ids, items: items, best: best, members: m.members)
+        let candidates = m.members.filter { maskA[$0] && subject.contains($0) && SearchEngine.bodyShown(f.box[best[$0]]) }
         let pids = candidates.map { ids[$0] }
         let faceOf = Dictionary(uniqueKeysWithValues: candidates.map { (ids[$0], f.box[best[$0]]) })
         let taken = await index.entries

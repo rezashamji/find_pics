@@ -5253,3 +5253,25 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
   Prefill is ~0.19 s/photo and is NOT batched, so the Mac gain (1.3x) is below mlx-vlm's 2.11x; decode drops ~0.27 -> ~0.15 s/photo.
 - Not measured: the phone (speed, heat, memory at B=8 peak +0.5 GB on the Mac), search quality of lines that differ.
 - Next lever if the phone confirms: batch the vision encoder + prefill too (needs a small mlx-swift-lm patch: deepstack index per row).
+
+## MAC 12-19 ~05:30 example-photo look pairs on the phone; app-store branch merged; batching merged (off)
+- Merged blob/148d7853 (App Store readiness: face consent + off switch, 8 GB refusal, SelfCheck face out of the bundle,
+  store bundle check, privacy/support pages in docs/site, listing + checklist + 4 screenshots from CC0 photos; FindPicsCore
+  220 XCTest + 29 swift-testing per that branch) and blob/95d78594 (batched writer FactsBatch.swift, OFF by default;
+  Mac 1.20x B=2, 1.30x B=4/8 on 16 COCO photos; #factsbatch dev command). The consent screen showed on the phone and was
+  accepted (face matching was already in use).
+- DESCRIBE WHILE CHARGING (1dfc52ce): open + idle 15 min on the charger -> black screen, night pass runs, tap to stop.
+  Seen on the phone 05:16: "Describing your photos while charging ... 9,133 of 149,928 (6%)".
+- EXAMPLE-PHOTO PAIR (Reza picked 3 heavier + 5 fit): 2,214 s on the phone (800 body-visible photos read; local copies
+  only after 59a93e98; crop vectors now saved every 50), 632 compared, heavier 83 / fit 258 / 291 neither. Eye check from
+  the mirrored grid (thumbnails, not >= 900 px): FIT top 15 = 7 clearly fit gym/shirtless mirror shots, 3 plausible body
+  shots, 1 neutral, 4 wrong (a tablecloth with no person, a coat selfie, a FaceTime of his father, a home-screen
+  screenshot). HEAVIER top 15 = 0 right: dressed group / graduation / coat photos. The image embedder separates SETTING
+  and CLOTHING (gym mirror vs dressed groups), not body weight. Not a fix for "heavier".
+- Fix in progress: person searches keep only photos where the person is the SUBJECT (not a screenshot; their face is the
+  largest in the photo) - FaceTime insets and screenshots drop out.
+- OPEN, research: a body-shape signal. Options: (1) a body-shape / BMI-from-image model with a commercial licence (most
+  published ones - SMPL/SHAPY-family - are non-commercial); (2) train the 4B judge on pairwise "same person, which photo
+  looks heavier" labels made by a large open VLM on commercially usable photos (Open Images, CC-BY) on the cluster;
+  (3) ask the person for examples in the SAME setting (both sides as mirror/body shots) and warn when the two example
+  sets differ mainly in setting. (3) is cheap and testable tomorrow; (2) is the real fix.

@@ -744,6 +744,22 @@ public final class IndexStore {
         pendingOps += 1
     }
 
+    /// Face matching switched off (FaceConsent.swift): every photo's and video frame's face boxes and fingerprints are
+    /// dropped (photos and image vectors stay; entries go back to "faces not looked for yet", so a later opt-in re-reads
+    /// them), the change is committed, and the face-vector file is rewritten without them, so no face fingerprint
+    /// remains on disk. Returns how many entries had faces.
+    @discardableResult
+    public func eraseAllFaces() throws -> Int {
+        var n = 0
+        for var r in records.values where !r.faces.isEmpty || r.facesKnown {
+            if !r.faces.isEmpty { n += 1 }
+            r.faces = []; r.facesKnown = false; r.faceModel = nil; r.faceSide = nil
+            set(r)
+        }
+        try compact(rewriteImages: false, rewriteFaces: true)   // commits pending changes first
+        return n
+    }
+
     public func setNotRead(_ id: String, _ why: ReadOutcome?) {
         guard notRead[id] != why else { return }
         notRead[id] = why

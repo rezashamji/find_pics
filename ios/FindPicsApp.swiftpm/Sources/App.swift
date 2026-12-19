@@ -82,6 +82,7 @@ enum BackgroundIndexing {
     }
 
     static func schedule() {
+        guard DeviceRule.isSupported(physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory) else { return }   // too little memory: no background work
         let r = BGProcessingTaskRequest(identifier: id)
         r.requiresExternalPower = true            // only on the charger
         r.requiresNetworkConnectivity = false     // new local photos need no network; downloads check Wi-Fi themselves
@@ -204,6 +205,13 @@ final class AppModel: ObservableObject {
     let lookExamples = LookExampleStore()
     var embedder: Embedder?
     var faceEngine: FaceEngine?
+    /// The user's face-matching decision (FindPicsCore FaceConsent). Nothing detects, embeds or reads a face unless it
+    /// is a current grant: every place that used to build the FaceEngine itself goes through ensureFaceEngine().
+    @Published var faceConsent = FaceConsentStore.standard.load()
+    var faceMatchingOn: Bool { FaceConsent.allowsFaceWork(faceConsent) }
+    func ensureFaceEngine() {
+        if faceMatchingOn { if faceEngine == nil { faceEngine = try? FaceEngine() } } else { faceEngine = nil }
+    }
     // "Who is X?" sheet (People.swift FacePicker)
     @Published var askWhichFace = false
     @Published var faceGroupsShown: [FaceGroup] = []
@@ -349,7 +357,7 @@ final class AppModel: ObservableObject {
     func runSelfCheck() async {
         guard await PhotoLibrary.requestAccess() else { stage = .noAccess; return }
         if embedder == nil { embedder = try? Embedder() }
-        if faceEngine == nil { faceEngine = try? FaceEngine() }
+        ensureFaceEngine()
         lastQuery = "-selfCheck (developer measurement)"
         planNote = "Running self-check..."
         stage = .ready
@@ -613,7 +621,7 @@ final class AppModel: ObservableObject {
         guard await PhotoLibrary.requestAccess() else { stage = .noAccess; return }
         do {
             if embedder == nil { embedder = try Embedder() }
-            if faceEngine == nil { faceEngine = try? FaceEngine() }
+            ensureFaceEngine()
             await loadStores()
             // The 4-bit 4B needs ~3.1 GB of weights plus working memory; below this iOS would kill the app mid-load.
             // Too little memory is NOT a reason to stop: indexing, the library observer and the charger task need far
@@ -673,7 +681,7 @@ final class AppModel: ObservableObject {
     private func prepareIndexing() async -> Bool {
         guard PhotoLibrary.hasAccess else { return false }
         if embedder == nil { embedder = try? Embedder() }
-        if faceEngine == nil { faceEngine = try? FaceEngine() }
+        ensureFaceEngine()
         guard await loadStores() else { return false }
         // a face-model change: where each saved person's faces are must be known BEFORE any face is re-embedded
         await people.recordSources(index: index)
@@ -1174,7 +1182,7 @@ final class AppModel: ObservableObject {
     func runBatchQueries() async {
         guard await PhotoLibrary.requestAccess() else { stage = .noAccess; return }
         if embedder == nil { embedder = try? Embedder() }
-        if faceEngine == nil { faceEngine = try? FaceEngine() }
+        ensureFaceEngine()
         await loadStores()
         // LOAD THE PLANNER, exactly as runDebugQuery does. Without it every query dies with
         // "Error Domain=Judge Code=1" (container nil) in 0 seconds - which is what the first batch produced,
@@ -1962,7 +1970,7 @@ final class AppModel: ObservableObject {
         func fail(_ why: String) { Judge.logMem("FACTSCOMPARE abort: \(why)"); planNote = "M78: \(why)" }
         guard await PhotoLibrary.requestAccess() else { fail("no photo access"); stage = .noAccess; return }
         if embedder == nil { embedder = try? Embedder() }
-        if faceEngine == nil { faceEngine = try? FaceEngine() }
+        ensureFaceEngine()
         await loadStores()
         stage = .ready
         Judge.logMem("FACTSCOMPARE start")
@@ -2128,7 +2136,7 @@ final class AppModel: ObservableObject {
     func runSelfieBand(lower: Double = 0.90, upper: Double = 0.95) async {
         guard await PhotoLibrary.requestAccess() else { stage = .noAccess; return }
         if embedder == nil { embedder = try? Embedder() }
-        if faceEngine == nil { faceEngine = try? FaceEngine() }
+        ensureFaceEngine()
         await loadStores()
         stage = .ready
         guard let det = SearchEngine.selfieDetector else { runFailed("SELFIEBAND", "no detector"); return }
@@ -2327,7 +2335,7 @@ final class AppModel: ObservableObject {
             .appendingPathComponent("query_result.json") { try? FileManager.default.removeItem(at: old) }
         guard await PhotoLibrary.requestAccess() else { stage = .noAccess; return }
         if embedder == nil { embedder = try? Embedder() }
-        if faceEngine == nil { faceEngine = try? FaceEngine() }
+        ensureFaceEngine()
         await loadStores()
         let availableGB = Double(os_proc_available_memory()) / 1_073_741_824
         qwenOutOfMemory = availableGB > 0 && availableGB < 3.6
@@ -2836,6 +2844,11 @@ final class AppModel: ObservableObject {
                 try await runSubjectAlbum(k, album, ask: ask, engine: engine, asked: &asked)
                 continue
             }
+            if !faceMatchingOn, (album.person.map { !$0.isEmpty } ?? false) || !album.withPeople.isEmpty {
+                self.results[k].note = "Searching for a person needs face matching, which is off. Turn it on under People."
+                self.results[k].done = true
+                continue
+            }
             if facesUpdating, (album.person.map { !$0.isEmpty } ?? false) || !album.withPeople.isEmpty {
                 self.results[k].note = faceReindexNote; self.results[k].done = true
                 continue
@@ -3084,6 +3097,7 @@ final class AppModel: ObservableObject {
 
     /// "Add a photo of them": faces found in 1-3 picked photos (the one face they share, FindPicsCore.pickRefFaces).
     func addFacePhotos(_ ids: [String]) {
+        ensureFaceEngine()
         guard let fe = faceEngine else { faceNote = "The face model is not loaded."; return }
         let key = askingKey
         Task {
@@ -3113,6 +3127,16 @@ final class AppModel: ObservableObject {
 struct RootView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
+        // Nothing reads a face (and nothing else starts) until the user has answered the face-matching question once.
+        // (A phone with too little memory sees only the refusal: nothing is downloaded or read.)
+        if let why = DeviceRule.refusal(physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory) {
+            VStack(spacing: 12) {
+                Text("This iPhone is not supported").font(.title3.bold())
+                Text(why).multilineTextAlignment(.center)
+            }.padding()
+        } else if FaceConsent.shouldAsk(model.faceConsent) { FaceConsentScreen() } else { stageView }
+    }
+    @ViewBuilder private var stageView: some View {
         switch model.stage {
         case .start:
             VStack(spacing: 12) {
@@ -3164,5 +3188,54 @@ struct LookPairOffer: Equatable {
     var using: (Int, Int)?
     static func == (l: LookPairOffer, r: LookPairOffer) -> Bool {
         l.person == r.person && l.nameA == r.nameA && l.nameB == r.nameB && l.using?.0 == r.using?.0 && l.using?.1 == r.using?.1
+    }
+}
+
+// MARK: face-matching consent (App Store build; logic and its tests: FindPicsCore/FaceConsent.swift)
+
+extension FaceConsentStore {
+    /// Application Support/face_consent.json (the app's own container; backed up with the app, never uploaded).
+    static var standard: FaceConsentStore {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return FaceConsentStore(file: dir.appendingPathComponent("face_consent.json"))
+    }
+}
+
+extension AppModel {
+    /// "Turn on face matching" (or the same switch in People). Face reading starts with the next indexing pass.
+    func grantFaceMatching() {
+        let r = FaceConsent.granting()
+        _ = FaceConsentStore.standard.save(r)
+        faceConsent = r
+        ensureFaceEngine()
+        Task {
+            await index.setFacesAllowed(true)
+            groupsStale = true; peopleVersion += 1
+            if stage == .ready { _ = enqueueIndexing { await self.indexLibrary(purpose: .indexForeground, retryFailed: false) } }
+        }
+    }
+
+    /// "Not now" on the first screen: nothing is stored beyond the decision itself.
+    func declineFaceMatching() {
+        let r = FaceConsent.declining()
+        _ = FaceConsentStore.standard.save(r)
+        faceConsent = r
+        faceEngine = nil
+    }
+
+    /// The off switch. Stops face work at once, then erases every face-derived thing THE APP made: face boxes and
+    /// fingerprints in its index, saved people, per-person crop vectors, look examples. It never touches Photos.
+    func switchOffFaceMatching() async {
+        declineFaceMatching()
+        await index.setFacesAllowed(false)
+        _ = await index.eraseFaces()
+        await people.eraseAll()
+        await lookExamples.eraseAll()
+        await CropVectorCache.shared.eraseAll()
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        FaceConsent.eraseFaceFiles(in: dir)
+        groupsStale = true; peopleVersion += 1
+        faceGroupsShown = []; faceSuggestion = nil; faceOthers = []
     }
 }

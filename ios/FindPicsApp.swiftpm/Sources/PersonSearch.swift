@@ -393,6 +393,9 @@ extension SearchEngine {
             }
             if let v = vv { vectors[id] = v }
             if (n + 1) % 10 == 0 { resA.judged = n + 1; resB.judged = n + 1; update(0, resA); update(1, resB) }
+            // save as it goes: 12-19 04:3x a mirroring pause sent the app to the background at ~400 of 800 and every
+            // vector read so far was lost with it
+            if (n + 1) % 50 == 0 { await CropVectorCache.shared.save(); Judge.logMem("LOOKEXAMPLES \(n + 1) of \(walk.count) read, \(vectors.count) compared") }
         }
         await prefetch.want([])
         await CropVectorCache.shared.save()
@@ -478,8 +481,11 @@ extension SearchEngine {
             // the JUDGE's red-box crop: full resolution only (an iCloud original is downloaded when allowed); never a
             // smaller stand-in. A PLAIN crop only feeds the image embedder (224 px input), so the phone's local copy
             // (~480-640 px, no download) is enough - 12-18: the example sort read up to 800 iCloud originals, ~8 s each.
-            if !boxed, let local = await PhotoLibrary.image(id, side: 640, network: false), let c = local.cgImage,
-               max(c.width, c.height) >= 320 {
+            if !boxed {
+                // local copy only (no iCloud download): a photo with no usable copy on the phone is skipped, not waited
+                // for - 12-19: the fallback to the 1280 px original made ~6 s per photo
+                guard let local = await PhotoLibrary.image(id, side: 640, network: false), let c = local.cgImage,
+                      max(c.width, c.height) >= 320 else { return nil }
                 cg = c
             } else {
                 guard case .full(let ui) = await PhotoLibrary.read(id, side: 1280, purpose: .judge), let c = ui.cgImage else { return nil }

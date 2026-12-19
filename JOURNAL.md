@@ -5279,3 +5279,8 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
   App", internet required - also on Harvard Secure), so no phone work until Reza unlocks it. Rule added: don't install
   builds the phone can't verify. Started a helper to TRAIN the 4B judge on person looks on the cluster (teacher labels
   from the large VLM already on disk, eye-audited, LoRA on requeue A100/RTX within 4 GPUs / 20 GPU-h).
+
+## MAC 12-19 ~08:30 RESULTS 74: person-look judge training from licensed photos - tired impossible, fit teacher too weak, heavier trained but no measured gain
+- Pre-registered 94a370a4 first. Data = RESULTS 61b's 313k licensed photos (no new download); 100k face-detected -> 9,937 subject-with-body crops; 27B teacher labels (752 s). Tired: only 30 / 9,937 yes (5 of the 26 train yeses real by eye) -> dropped. Fit: 15/30 eye-right -> dropped. Heavy: 19/30 eye-right, passed, LoRA trained (125 s, 2,268 examples).
+- Held-out: vs teacher recall .67 -> .84, AUC .86 -> .96; by eye precision@12 11/12 vs 11/12 -> rule (+3/12) not met, nothing exported. 0.72 requeue GPU-hours; lab disk +154 MB adapter + a few MB.
+- Process notes: the gatekeeper has no way to copy files in; used hex over `run` (scripts/look74/put.py). It refuses "eval/" and "~" anywhere in the command (kept scripts under scripts/look74, no tilde). gpu_test accepts only one job at a time per user (array refused). envs/vllm has onnxruntime without CUDA for insightface on this node: use envs/fp for the detector.

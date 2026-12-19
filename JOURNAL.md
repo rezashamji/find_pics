@@ -5233,3 +5233,8 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
 - Reza called the heavier/fit albums "tragic" (heavier mostly FaceTime screenshots, parents, close-up faces; fit mixed, good ones from 2026). Built: example photos per look pair (sheet in SearchView, LookExampleStore in PersonSearch.swift, lookexamples.json), ranking by person-crop embedding vs the two example sets (FindPicsCore/LookExamples.swift), body-visible filter (face box proxy) also applied to the judge pair when no examples exist. Python twin src/findpics/look_examples.py + tests/test_look_examples.py.
 - NOT measured: nothing on Reza's library (no examples picked yet); thresholds 3% / 22% / 2.5 face heights and margin share 0.35 are hand-set. Not tested on the phone (not driven). No cluster/GPU used.
 - Reza's step: run the heavier-vs-fit search, tap "Teach it with example photos", pick ~3 photos per side (body in frame), tap "Sort my photos"; then check both albums by eye.
+
+## 2026-12-19 App Store readiness (branch blob/148d7853)
+- Release store config (generic iOS, unsigned, no FINDPICS_DEV) compiles; scripts/check_store_bundle.sh passes (no dev strings, no face.png, privacy manifest, MinimumOS 17.0).
+- Face matching is opt-in (FindPicsCore FaceConsent, 5 tests) with an off switch that erases index faces (IndexStore.eraseAllFaces), saved people, crop vectors, look examples; DeviceRule (2 tests) refuses < 7 GiB phones. FindPicsCore: 220 XCTest + 29 swift-testing pass.
+- Not verified: end-to-end face opt-in -> indexing -> person search on a device (Simulator has no MLX GPU); the refusal screen on a real 6 GB phone; a signed archive.

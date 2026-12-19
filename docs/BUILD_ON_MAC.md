@@ -17,13 +17,14 @@ Xcode -> Settings -> Accounts -> "+" -> Apple ID -> sign in with your normal App
     rsync -av --progress rshamji@login.rc.fas.harvard.edu:/n/holylfs06/LABS/mzitnik_lab/Users/rshamji/find_pics/models/coreml/pe_core_text_PE_Core_B_16_int8.mlpackage/ pe_core_text.mlpackage/
     rsync -av --progress rshamji@login.rc.fas.harvard.edu:/n/holylfs06/LABS/mzitnik_lab/Users/rshamji/find_pics/models/coreml/face_auraface.mlpackage/ face_auraface.mlpackage/
     rm -rf face_buffalo_l.mlpackage      # the old face model (non-commercial): must not be bundled any more
-    rsync -av rshamji@login.rc.fas.harvard.edu:/n/holylfs06/LABS/mzitnik_lab/Users/rshamji/find_pics/ios/FindPicsApp.swiftpm/Sources/SelfCheck/face.png ../SelfCheck/
+    # (optional, dev only) a test face for Self-check: NOT in Sources/ (that folder is bundled). Keep it in data/private/selfcheck/face.png
+    # and copy it to the phone's Documents as selfcheck_face.png. refs.json's "face" line holds the old render's vector, so expect a low cosine until eval/face_fixtures.py selfcheck is rerun on your image.
     rsync -av --progress rshamji@login.rc.fas.harvard.edu:/n/holylfs06/LABS/mzitnik_lab/Users/rshamji/find_pics/models/planner_4b27ball_mlx_adapter/ planner_adapter/
 (The last line, 56 MB, is the trained planner add-on; without it the app still works with the base model.)
 (The rsync lines ask for your cluster password + 2-factor code, like before. About 750 MB in total. The photo scanner is the
 fp16 one, not _int8: since 10-07; int8 image weights moved its vectors measurably, eval/coreml_preproc_parity.py.)
-(face.png is the self-check's test face, a DigiFace-1M render of a person who does not exist; that dataset is for
-non-commercial research, so it is for development builds only: leave it out of App Store builds, docs/RELEASE.md.)
+(Self-check's old test face was a DigiFace-1M render, non-commercial research data. It is no longer read from the app bundle (12-19);
+if a copy is still in Sources/SelfCheck/face.png, move it out: scripts/check_store_bundle.sh fails a store build that contains it.)
 
 ## 4. Open the app in Xcode
 Xcode -> File -> Open -> ~/find_pics/ios/FindPicsApp.swiftpm (the folder itself; Xcode opens it as an app project). Wait while Xcode downloads the

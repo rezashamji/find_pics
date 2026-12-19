@@ -12,6 +12,13 @@
 	<!-- Only HTTPS (model download) and Apple's own crypto: exempt, so App Store Connect never asks per upload. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- MLX runs the AI on the GPU, so Metal is required. The App Store cannot filter by memory: the 8 GB rule (iPhone 15 Pro
+	     or newer) is enforced in the app (FindPicsCore DeviceRule, RootView), and stated in the listing. -->
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+		<string>metal</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>processing</string>

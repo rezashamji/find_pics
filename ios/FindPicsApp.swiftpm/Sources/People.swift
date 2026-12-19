@@ -70,6 +70,13 @@ actor PeopleStore {
         loaded = true
         return true
     }
+    /// Face matching switched off: forget every saved person and every group (the people.json file itself is deleted by
+    /// FaceConsent.eraseFaceFiles); nothing is saved over it afterwards.
+    func eraseAll() {
+        named = [:]; groups = []; faceEmb = StoredRows(); faceItem = []; faceBox = []; faceSide = []; itemIds = []
+        groupsGen += 1
+        loaded = true
+    }
     func save() { guard loaded else { return }; if let d = try? JSONEncoder().encode(Array(named.values)) { try? d.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } }
 
     func refreshGroups(index: PhotoIndex) async {
@@ -527,7 +534,8 @@ struct PeopleView: View {
     @State var loaded = false
     var body: some View {
         List {
-            Section(footer: Text("Saved on this phone only. People searches use these faces.")) {
+            FaceMatchingSection(model: model)
+            if model.faceMatchingOn { Section(footer: Text("Saved on this phone only. People searches use these faces.")) {
                 if loaded && people.isEmpty { Text("Nobody yet. Search for \"me ...\" or a name, or set yourself up now.") }
                 ForEach(people) { p in
                     NavigationLink { PersonEditor(model: model, key: p.key) } label: {
@@ -541,8 +549,8 @@ struct PeopleView: View {
                         }
                     }
                 }
-            }
-            if !people.contains(where: { isOwnerWord($0.name) || $0.key == model.owner.lowercased() }) {
+            } }
+            if model.faceMatchingOn, !people.contains(where: { isOwnerWord($0.name) || $0.key == model.owner.lowercased() }) {
                 Button("Set up \"me\"") { Task { await model.openFacePicker(for: "me", fromPeople: true) } }
             }
         }

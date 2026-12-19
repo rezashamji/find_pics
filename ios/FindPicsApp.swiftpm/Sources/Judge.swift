@@ -127,6 +127,9 @@ actor Judge: PhotoJudge {
     /// us nothing (10-10). The LAST line in the file is the step that was running when it died.
     static func logMem(_ label: String) {
         guard DevTools.enabled else { return }      // a store build writes no log into the user's Documents
+        #if targetEnvironment(simulator)
+        return                                      // the Simulator has no Metal device for MLX: reading its memory aborts
+        #else
         let gb = { (b: Int) in String(format: "%.2f", Double(b) / 1_073_741_824) }
         let line = "\(Date().formatted(date: .omitted, time: .standard)) \(label): free "
                  + String(format: "%.2f", availableGB) + " GB | MLX active \(gb(MLX.GPU.activeMemory))"
@@ -135,6 +138,7 @@ actor Judge: PhotoJudge {
         let f = dir.appendingPathComponent("memcheck.txt")
         if let h = try? FileHandle(forWritingTo: f) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
         else { try? line.write(to: f, atomically: true, encoding: .utf8) }
+        #endif
     }
 
     /// What MLX is actually holding, for the on-screen note - so a memory failure is a number, not a guess.

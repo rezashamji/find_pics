@@ -30,6 +30,7 @@ actor CropVectorCache {
     }
     func get(_ id: String, _ f: StoredFace) -> [Float]? { load(); return v[k(id, f)] }
     func put(_ id: String, _ f: StoredFace, _ x: [Float]) { load(); v[k(id, f)] = x; dirty = true }
+    func eraseAll() { v = [:]; loaded = true; dirty = false }
     func save() {
         guard dirty, let d = try? JSONEncoder().encode(v) else { return }
         try? d.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); dirty = false
@@ -50,6 +51,7 @@ actor LookExampleStore {
         loaded = true
         return true
     }
+    func eraseAll() { saved = []; loaded = true }
     func get(person: String, nameA: String, nameB: String) -> LookExamples? {
         guard load() else { return nil }
         let key = lookExamplesKey(person: person, nameA: nameA, nameB: nameB)

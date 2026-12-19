@@ -112,3 +112,6 @@ eval/complex_bench/queries_c0.95/
 eval/complex_bench/queries_v1/
 eval/complex_bench/queries_v2/
 eval/complex_bench/queries_v3/
+
+# App Store screenshots are public (sample library)
+!docs/site/screenshots/*.png

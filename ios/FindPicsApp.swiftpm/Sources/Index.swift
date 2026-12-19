@@ -50,6 +50,15 @@ struct FaceReindexProgress: Sendable, Equatable {
 actor PhotoIndex {
     /// The binary store (FindPicsCore.IndexStore): metadata in RAM, vectors mapped from disk, saves append-only.
     private var store: IndexStore?
+    /// False while face matching is off (FaceConsent): nothing that reads faces may write them, even a pass that was
+    /// already in flight when the user switched it off.
+    private var facesAllowed = true
+    func setFacesAllowed(_ on: Bool) { facesAllowed = on }
+    /// Face matching switched off: every stored face box and fingerprint goes (FindPicsCore IndexStore.eraseAllFaces).
+    @discardableResult func eraseFaces() -> Int {
+        guard load(), let s = store else { return 0 }
+        do { return try s.eraseAllFaces() } catch { storeNote = "could not erase faces: \(error)"; return 0 }
+    }
     /// Every indexed photo / video (metadata; no vectors). Empty until load().
     var entries: [String: IndexEntry] { store?.records ?? [:] }
     /// Assets not (fully) read yet and why (FindPicsCore.ReadOutcome); kept across launches so failed downloads wait
@@ -251,7 +260,7 @@ actor PhotoIndex {
             if Task.isCancelled { break }
             guard let e = entries[id] else { continue }
             // (entries[id] checked again after the await: never bring back a photo deleted meanwhile)
-            if let new = await reembedded(e, faceEngine: fe, purpose: purpose), entries[id] != nil,
+            if facesAllowed, let new = await reembedded(e, faceEngine: fe, purpose: purpose), entries[id] != nil,
                (try? store?.replaceFaces(id, photo: new.photo, frames: new.frames, faceModel: fe.profile.id, faceSide: new.faceSide)) != nil {
                 p.done += 1
             } else { p.waiting += 1 }
@@ -339,7 +348,7 @@ actor PhotoIndex {
             while let r = await g.next() {
                 tried += 1
                 // checked again after the await: deleted meanwhile -> not brought back; already upgraded -> left alone
-                if let fs = r.faces, let e = entries[r.id], e.needsFaceUpgrade,
+                if facesAllowed, let fs = r.faces, let e = entries[r.id], e.needsFaceUpgrade,
                    (try? store?.replaceFaces(r.id, photo: fs, frames: nil, faceModel: fe.profile.id, faceSide: faceReadSide)) != nil {
                     upgraded += 1; upgradedIds.insert(r.id)
                 } else if r.faces == nil { upgradeSkipped.insert(r.id) }
@@ -519,8 +528,8 @@ actor PhotoIndex {
                 // checked again after the await: a video deleted meanwhile is not brought back, and one whose stage
                 // changed meanwhile (e.g. its cover re-read by the first pass) is left to the next round
                 let now = entries[r.id]?.videoFramesStage
-                if let u = r.units, let st = now, st == r.stage0,
-                   (try? store?.replaceWithFrames(r.id, frames: u, faceModel: faceModel, imageVersion: r.version,
+                if let u0 = r.units, let st = now, st == r.stage0,
+                   (try? store?.replaceWithFrames(r.id, frames: facesAllowed ? u0 : u0.map { FrameUnit(t: $0.t, vector: $0.vector, faces: []) }, faceModel: faceModel, imageVersion: r.version,
                                                   partial: r.partial)) != nil {
                     if st == 0 { counts.sweep1Done += 1 }
                     if st < 2 && !r.partial { counts.sweep2Done += 1 }
@@ -712,10 +721,12 @@ actor PhotoIndex {
         let tAdd = Date()
         add(FullIndexEntry(id: a.id, isVideo: a.isVideo, taken: a.created?.timeIntervalSince1970, localMinutes: lm,
                            lat: a.location?.coordinate.latitude, lon: a.location?.coordinate.longitude, vector: e.vector,
-                           faces: e.faces,
+                           faces: facesAllowed ? e.faces : nil,
                            place: a.location.flatMap { geocoder?.placeText(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) },
-                           frames: e.frames, camera: e.camera, isScreenshot: a.isScreenshot, lowRes: e.lowRes ? true : nil,
-                           faceModel: faceEngine?.profile.id, imageVersion: Embedder.imageVersion, faceSide: e.faceSide))
+                           frames: facesAllowed ? e.frames : e.frames?.map { FrameUnit(t: $0.t, vector: $0.vector, faces: []) },
+                           camera: e.camera, isScreenshot: a.isScreenshot, lowRes: e.lowRes ? true : nil,
+                           faceModel: facesAllowed ? faceEngine?.profile.id : nil, imageVersion: Embedder.imageVersion,
+                           faceSide: facesAllowed ? e.faceSide : nil))
         IndexTiming.record("5 add + save store", Date().timeIntervalSince(tAdd))
         if !e.lowRes { setNotRead(a.id, nil) }
     }

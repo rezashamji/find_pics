@@ -9,7 +9,8 @@
 # Always RELEASE: Debug is ~85x slower on the Swift pixel loops (MAC 10-07 14:46), which ruins every timing.
 # Usage (Mac): bash scripts/build_device_entitled.sh [device-UDID]
 set -euo pipefail
-cd "$(dirname "$0")/../ios/FindPicsApp.swiftpm"
+SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPTS/../ios/FindPicsApp.swiftpm"
 ENT=".entitlements/findpics.entitlements"
 [ -f "$ENT" ] || { echo "ERROR: $ENT missing"; exit 1; }
 
@@ -45,6 +46,7 @@ codesign -d --entitlements :- "$APP" 2>/dev/null | grep -q "increased-memory-lim
 security cms -D -i "$APP/embedded.mobileprovision" 2>/dev/null | grep -q "increased-memory-limit" \
   || { echo "ERROR: not in the embedded profile (is the capability enabled on the App ID?)"; exit 1; }
 echo "OK"
+if [ "${FINDPICS_STORE:-0}" = "1" ]; then bash "$SCRIPTS/check_store_bundle.sh" "$APP" || exit 1; fi
 
 # Pull the UDID by its SHAPE, not by column number: `devicectl list devices` leaves Hostname empty and the Name
 # column holds spaces ("Reza's iPhone"), so $3 landed on the literal "(UDID)" label and the install failed (10-11 21:16).

@@ -8,6 +8,12 @@ import UIKit
 
 /// The checks themselves, so the button and the developer-only `-selfCheck` launch argument run the same code.
 enum SelfCheck {
+    /// The test face is NOT in the app bundle (12-19): the old one was a DigiFace-1M render (non-commercial data), which must
+    /// not ship. A developer copies a face image they may use to the app's Documents folder as selfcheck_face.png
+    /// (docs/BUILD_ON_MAC.md); without it Self-check says so and skips only the face line.
+    static var faceImageURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("selfcheck_face.png")
+    }
     static func cos(_ a: [Float], _ b: [Double]) -> Double {
         var d = 0.0, na = 0.0, nb = 0.0
         for (x, y) in zip(a, b) { d += Double(x) * y; na += Double(x * x); nb += y * y }
@@ -39,7 +45,7 @@ enum SelfCheck {
             }
         } else { out.append("photo scanner models missing") }
         if let fe = faces, let f = refs["face"] as? [String: Any], let v = f["embedding"] as? [Double],
-           let u = Bundle.module.url(forResource: "SelfCheck/face", withExtension: "png"), let cg = UIImage(contentsOfFile: u.path)?.cgImage {
+           let cg = UIImage(contentsOfFile: SelfCheck.faceImageURL.path)?.cgImage {
             let found = (try? fe.faces(in: cg)) ?? []
             let refModel = f["model"] as? String ?? "buffalo_l"     // refs.json before 10-07 had buffalo_l, unlabeled
             if refModel != fe.profile.id {
@@ -48,7 +54,7 @@ enum SelfCheck {
                 out.append(String(format: "face (%@): cosine %.4f (Vision landmarks vs server keypoints; > 0.9 is fine)",
                                   fe.profile.id, cos(best.embedding, v)))
             } else { out.append("face: Vision found no face") }
-        } else { out.append("face model missing") }
+        } else { out.append("face: no test image (copy one to Documents/selfcheck_face.png) or no face model") }
         return out
     }
 }

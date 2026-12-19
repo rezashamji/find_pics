@@ -3,6 +3,7 @@ import BackgroundTasks
 import CoreImage
 import CryptoKit
 @preconcurrency import FindPicsCore
+import MLX
 import os
 import SwiftUI
 import UIKit
@@ -603,6 +604,13 @@ final class AppModel: ObservableObject {
                 await runFactsIndex(count: q.split(separator: " ").compactMap { Int($0) }.first ?? 300); return
             }
             if q.lowercased() == "#factsparity" { await runFactsParity(); return }
+            #if DEBUG || FINDPICS_DEV
+            if q.lowercased().hasPrefix("#factsbatch") {
+                // "#factsbatch [B] [n]": B = the largest batch to time (default 8), n = photos (default 24)
+                let nums = q.split(separator: " ").compactMap { Int($0) }
+                await runFactsBatch(maxB: max(1, nums.first ?? 8), count: max(1, nums.dropFirst().first ?? 24)); return
+            }
+            #endif
             if q.lowercased() == "#writerparity" { await runWriterParity(); return }
             if q.lowercased() == "#writerparityexact" { await runWriterParityExact(); return }
             if q.lowercased() == "#writerparitytokens" { await runWriterParityTokens(); return }
@@ -907,7 +915,12 @@ final class AppModel: ObservableObject {
 
         let t0 = Date()
         var lastSave = Date(), sinceSave = 0, written = 0, processed = 0, pausedSecs = 0.0
-        for id in queue.prefix(limit) {
+        // PHOTOS PER DECODE: FactsWriter.batchSize (1 = off). Reading a window of 4 batches lets photos of one shape
+        // meet in a batch (portraits and landscapes cannot share one); stopping and heat checks run once per window.
+        let bs = FactsWriter.batchSize, window = bs > 1 ? bs * 4 : 1
+        let todo = Array(queue.prefix(limit))
+        var pos = 0
+        while pos < todo.count {
             func mustStop() -> Bool {
                 Task.isCancelled || nightPassAbort || appBusyForNightPass()
                     || UIApplication.shared.applicationState == .background
@@ -923,20 +936,41 @@ final class AppModel: ObservableObject {
                 }
             }
             if stopForHeat || mustStop() { break }
-            processed += 1
-            let e = entries[id]
+            let chunk = Array(todo[pos ..< min(todo.count, pos + window)])
+            pos += chunk.count
+            processed += chunk.count
+            func put(_ id: String, _ r: (line: String, vector: [Float])?) async {
+                if let r { await store.put(id: id, line: r.line, vector: r.vector)
+                           written += 1; sinceSave += 1; photosDescribed += 1 }
+                else { nightPassSkipped.insert(id) }
+            }
+            func one(_ id: String) async throws -> (line: String, vector: [Float])? {
+                let e = entries[id]
+                return try await writer.write(id: id, place: e?.place, taken: e?.taken.map { Date(timeIntervalSince1970: $0) })
+            }
             do {
-                if let r = try await writer.write(id: id, place: e?.place,
-                                                  taken: e?.taken.map { Date(timeIntervalSince1970: $0) }) {
-                    await store.put(id: id, line: r.line, vector: r.vector)
-                    written += 1; sinceSave += 1; photosDescribed += 1
-                } else { nightPassSkipped.insert(id) }
-            } catch where Judge.isGPUFailure(error) {
-                // the GPU went away (the app left the screen): stop, and do NOT mark the photo unreadable
-                processed -= 1
+                if bs > 1 {
+                    let items = chunk.map { (id: $0, place: entries[$0]?.place,
+                                             taken: entries[$0]?.taken.map { Date(timeIntervalSince1970: $0) }) }
+                    do {
+                        let rs = try await writer.writeBatch(items: items, maxBatch: bs)
+                        for (id, r) in zip(chunk, rs) { await put(id, r) }
+                    } catch where Judge.isGPUFailure(error) { throw error }
+                    catch {
+                        // the batch itself failed (not the GPU): redo this window one photo at a time, so only a
+                        // photo that fails alone is marked unreadable
+                        Judge.logMem("NIGHTPASS batch of \(chunk.count) failed (\(error)); one at a time")
+                        for id in chunk { do { await put(id, try await one(id)) } catch where Judge.isGPUFailure(error) { throw error } catch { nightPassSkipped.insert(id) } }
+                    }
+                } else {
+                    for id in chunk { do { await put(id, try await one(id)) } catch where Judge.isGPUFailure(error) { throw error } catch { nightPassSkipped.insert(id) } }
+                }
+            } catch {
+                // the GPU went away (the app left the screen): stop, and do NOT mark the photos unreadable
+                processed -= chunk.count
                 Judge.logMem("NIGHTPASS stopped: GPU unavailable (\(error.localizedDescription))")
                 break
-            } catch { nightPassSkipped.insert(id) }
+            }
             if nightPassShouldSave(linesSinceSave: sinceSave, secondsSinceSave: Date().timeIntervalSince(lastSave)) {
                 await store.save(); sinceSave = 0; lastSave = Date()
             }
@@ -1336,6 +1370,55 @@ final class AppModel: ObservableObject {
         planNote = "M46: wrote \(rows.count - 1) geometry rows (\(front) front, \(back) back)."
         keepIndexingAfterDeveloperRun()
     }
+
+    #if DEBUG || FINDPICS_DEV
+    /// #factsbatch [B] [n] (12-19): does writing B photos per decode make the night pass faster, and does it change the
+    /// words? The same n photos (a strided sample of the library, read ONCE at the night pass's 448 px, so no read time
+    /// is in any number) are written by (1) the shipped one-photo path (`generate`, the reference), (2) the batched
+    /// loop at B = 1, then B = 2, 4, 8 up to `maxB`. One FACTSBATCH line each: model seconds per photo, generated
+    /// tokens per second (batched runs only), lines identical to the reference, and the batch sizes actually run
+    /// (photos of different shapes cannot share a batch). B = 1 batched vs the reference checks the new loop itself:
+    /// it should match 100%. Memory peak is logged so B = 8 is checked against the phone's limit.
+    func runFactsBatch(maxB: Int, count: Int) async {
+        guard await PhotoLibrary.requestAccess() else { stage = .noAccess; return }
+        await loadStores()
+        stage = .ready
+        let all = await index.entries.filter { !$0.value.isVideo }.keys.sorted()
+        let stride = max(1, all.count / count)
+        let ids = Array(all.enumerated().filter { $0.offset % stride == 0 }.map(\.element).prefix(count))
+        let writer = FactsWriter()
+        do { try await writer.load() } catch { runFailed("FACTSBATCH", "writer did not load: \(error)"); return }
+        var images: [CIImage] = []
+        for id in ids { if let img = await PhotoLibrary.ciImage(id, side: FactsWriter.side, purpose: .localOnly) { images.append(img) } }
+        let n = images.count
+        Judge.logMem("FACTSBATCH start n=\(n) of \(ids.count) maxB=\(maxB) thermal=\(ThermalLevel(ProcessInfo.processInfo.thermalState).name)")
+        do {
+            _ = try await writer.timedLines(images: Array(images.prefix(1)), maxBatch: 1, reference: true)   // warm-up, untimed
+            MLX.GPU.resetPeakMemory()
+            let ref = try await writer.timedLines(images: images, maxBatch: 1, reference: true)
+            Judge.logMem(String(format: "FACTSBATCH ref (one photo, shipped path) n=%d %.3f s/photo", n, ref.secs / Double(max(n, 1))))
+            var sizes = [1]
+            for b in [2, 4, 8, 16] where b <= maxB { sizes.append(b) }
+            var base = ref.secs
+            for b in sizes {
+                MLX.GPU.resetPeakMemory()
+                let r = try await writer.timedLines(images: images, maxBatch: b, reference: false)
+                let same = zip(r.lines, ref.lines).filter { $0 == $1 }.count
+                Judge.logMem(String(format: "FACTSBATCH B=%d n=%d %.3f s/photo (%.2fx vs ref) %.1f tokens/s identical %d/%d batches %@ peakMLX %.2f GB thermal=%@",
+                                    b, n, r.secs / Double(max(n, 1)), base / max(r.secs, 1e-9), Double(r.tokens) / max(r.secs, 1e-9),
+                                    same, n, FactsBatch.batchSizes.map(String.init).joined(separator: "+"), Judge.peakGB,
+                                    ThermalLevel(ProcessInfo.processInfo.thermalState).name))
+                for (i, (a, c)) in zip(r.lines, ref.lines).enumerated() where a != c && i < 40 {
+                    Judge.logMem("FACTSBATCH   differs photo \(i): ref [\(c)] B=\(b) [\(a)]")
+                }
+                base = ref.secs
+            }
+        } catch { Judge.logMem("FACTSBATCH failed: \(error)") }
+        await writer.unload()
+        planNote = "#factsbatch done - see the log (FACTSBATCH lines)."
+        keepIndexingAfterDeveloperRun()
+    }
+    #endif
 
     /// The night pass over `count` photos, NEWEST FIRST (M78(b)). Writes one line per photo and stores it with its
     /// 384 numbers. Logs the rate and thermal state so the real sustained cost is measured rather than extrapolated

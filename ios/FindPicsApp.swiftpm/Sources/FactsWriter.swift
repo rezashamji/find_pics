@@ -27,6 +27,11 @@ actor FactsWriter {
     /// The 448 px rendition the index already makes - NOT the judge's 896 px. The writer runs at index time where
     /// the cheaper read is what the whole pass can afford.
     static let side = 448.0
+    /// PHOTOS PER DECODE in the night pass (FactsBatch.swift). 1 = OFF: the pass writes one photo at a time exactly as
+    /// before. DEFAULT OFF until the phone confirms (a) the speed (#factsbatch 8 24 logs FACTSBATCH s/photo for
+    /// B = 1/2/4/8) and (b) that the lines that differ from B = 1 (bf16 accumulation order flips near-tied words; 4 of
+    /// 16 lines on the Mac) do not cost search quality. Then set it to the B that won (the Mac says 4-8).
+    static let batchSize = 1
 
     private let writerID: String
     private var writer: Judge?
@@ -102,6 +107,53 @@ actor FactsWriter {
         let ids = tok.factsInput(text)
         let v = try await FactsWriter.encode(ids, in: enc)
         return (line, v)
+    }
+
+    /// The night pass's batched path: the same read, line, repeat-stop and encode as `write`, for several photos at
+    /// once (`maxBatch` per decode; photos of different shapes are grouped, see FactsBatch). Result i is photo i's, or
+    /// nil when it cannot be read. Photos that fail to read are left out of the batch, not failed with it.
+    func writeBatch(items: [(id: String, place: String?, taken: Date?)], maxBatch: Int)
+        async throws -> [(line: String, vector: [Float])?] {
+        guard let w = writer, let enc = encoder, let tok = tokenizer else { return items.map { _ in nil } }
+        var images: [CIImage] = [], slots: [Int] = []
+        for (i, it) in items.enumerated() {
+            let r0 = Date()
+            guard let img = await PhotoLibrary.ciImage(it.id, side: FactsWriter.side, purpose: .localOnly) else { continue }
+            readSecs += Date().timeIntervalSince(r0); reads += 1
+            images.append(img); slots.append(i)
+        }
+        var out = [(line: String, vector: [Float])?](repeating: nil, count: items.count)
+        guard !images.isEmpty else { return out }
+        let m0 = Date()
+        let raws = try await w.generateBatch(images: images, prompt: FactsWriter.prompt,
+                                             maxTokens: FactsWriter.maxTokens, maxBatch: maxBatch).map(\.text)
+        modelSecs += Date().timeIntervalSince(m0)
+        for (j, i) in slots.enumerated() {
+            let line = FactsLine.applyRepeatStop(raws[j]).line
+            let ids = tok.factsInput(factsPrefix(place: items[i].place, taken: items[i].taken) + line)
+            out[i] = (line, try await FactsWriter.encode(ids, in: enc))
+        }
+        return out
+    }
+
+    /// #factsbatch only: raw lines for images that are NOT necessarily in his library (a Mac run on public images),
+    /// timed in the model alone, at B photos per decode (1 = the one-photo `generate` path, the reference).
+    func timedLines(images: [CIImage], maxBatch: Int, reference: Bool) async throws -> (lines: [String], secs: Double, tokens: Int) {
+        guard let w = writer else { return ([], 0, 0) }
+        let t0 = Date()
+        var lines: [String] = [], tokens = 0
+        if reference {
+            for img in images {
+                lines.append(FactsLine.applyRepeatStop(try await w.generate(image: img, prompt: FactsWriter.prompt,
+                                                                            maxTokens: FactsWriter.maxTokens)).line)
+            }
+        } else {
+            let r = try await w.generateBatch(images: images, prompt: FactsWriter.prompt,
+                                              maxTokens: FactsWriter.maxTokens, maxBatch: maxBatch)
+            lines = r.map { FactsLine.applyRepeatStop($0.text).line }
+            tokens = r.reduce(0) { $0 + $1.tokens }
+        }
+        return (lines, Date().timeIntervalSince(t0), tokens)
     }
 
     /// #writerparity (M91) only: the shipped writing path for an image that is NOT in his library - same prompt,

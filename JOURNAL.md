@@ -5238,3 +5238,18 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
 - Release store config (generic iOS, unsigned, no FINDPICS_DEV) compiles; scripts/check_store_bundle.sh passes (no dev strings, no face.png, privacy manifest, MinimumOS 17.0).
 - Face matching is opt-in (FindPicsCore FaceConsent, 5 tests) with an off switch that erases index faces (IndexStore.eraseAllFaces), saved people, crop vectors, look examples; DeviceRule (2 tests) refuses < 7 GiB phones. FindPicsCore: 220 XCTest + 29 swift-testing pass.
 - Not verified: end-to-end face opt-in -> indexing -> person search on a device (Simulator has no MLX GPU); the refusal screen on a real 6 GB phone; a signed archive.
+## MAC 12-19 ~05:00 batched writer decode built (OFF by default); Mac numbers; phone test pending
+- Code: ios/FindPicsApp.swiftpm/Sources/FactsBatch.swift (wrapper, no package fork). Each photo is prefilled ALONE exactly as
+  today (mlx-swift-lm's batched Qwen3-VL prefill is wrong for B>1: deepstack indexes flat batch positions along the
+  sequence axis), the per-photo KV caches + rope deltas are stacked, then B rows decode together (greedy, rep. penalty
+  1.05 over prompt+generated tokens, same stop ids, same FactsLine.shouldStop). Photos of different shape are grouped, never mixed.
+- Wiring: FactsWriter.batchSize = 1 (OFF). describePhotos reads windows of 4B photos when it is > 1; a failed batch is redone
+  one photo at a time. Dev: #factsbatch [B] [n] logs FACTSBATCH lines (ref, B=1,2,4,8: s/photo, tokens/s, identical-to-ref, batches, peak MLX).
+- Mac harness tools/factsbatch-mac (same FactsBatch.swift, symlinked; xcodebuild, see README). 16 public COCO photos (448 px
+  long side), writer 2B 4-bit, K=48, median of 5 runs, quiet-ish machine (other sessions load it; a loaded run gave 1.2-1.6x, noisy):
+  ref (shipped one-photo path) 0.440 s/photo; batched B=1 0.455 (new loop costs nothing: 16/16 lines identical to ref);
+  B=2 0.368 (1.20x, 16/16 identical); B=4 0.339 (1.30x, 16/16 identical); B=8 0.340 (1.30x, 8/16 identical, differences are
+  wording: extra/reordered objects). Batch-mate independence at B=4 (reverse order): 16/16 identical.
+  Prefill is ~0.19 s/photo and is NOT batched, so the Mac gain (1.3x) is below mlx-vlm's 2.11x; decode drops ~0.27 -> ~0.15 s/photo.
+- Not measured: the phone (speed, heat, memory at B=8 peak +0.5 GB on the Mac), search quality of lines that differ.
+- Next lever if the phone confirms: batch the vision encoder + prefill too (needs a small mlx-swift-lm patch: deepstack index per row).

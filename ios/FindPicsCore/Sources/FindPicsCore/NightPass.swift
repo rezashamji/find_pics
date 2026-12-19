@@ -110,5 +110,5 @@ public func nightPassNote(described: Int, photos: Int) -> String {
     guard photos > 0, described < photos else { return "" }
     let pct = Int((100 * Double(described) / Double(photos)).rounded(.down))
     return "Describing your photos so searches get faster and more accurate: \(described) of \(photos) (\(pct)%). "
-         + "This runs while your phone is charging and locked."
+         + "This runs while your phone charges with find pics open (the screen goes black; tap to use the app)."
 }

@@ -1124,8 +1124,53 @@ final class AppModel: ObservableObject {
     /// The app is leaving the screen: the night pass stops at its current photo (no GPU in the background).
     func leftForeground() { nightPassAbort = true }
 
+    // MARK: - Describe while charging (12-19, Reza: "do everything"; STATUS decision (a))
+    /// iOS will not run the writer with the phone locked (no background GPU; measured 11-23), so the only way a whole
+    /// library gets described is the app staying open on the charger. While charging, open and idle for
+    /// nightPassIdleSeconds, the app keeps the screen from locking and shows a black screen (OLED: those pixels are
+    /// off, so little power and no burn-in) while it describes, newest first. A tap anywhere ends it.
+    @Published var chargerModeOn = false
+    private var chargerLoop: Task<Void, Never>?
+    static let chargerModeKey = "describeWhileCharging"
+    var chargerModeEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: AppModel.chargerModeKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: AppModel.chargerModeKey); if !newValue { endChargerMode() } }
+    }
+    func startChargerWatch() {
+        guard chargerLoop == nil else { return }
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        chargerLoop = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                let charging = [.charging, .full].contains(UIDevice.current.batteryState)
+                guard chargerModeEnabled, charging, stage == .ready,
+                      UIApplication.shared.applicationState == .active, !busy, !lookingOn,
+                      Date().timeIntervalSince(lastUse) >= nightPassIdleSeconds else {
+                    if !charging, chargerModeOn { endChargerMode() }
+                    continue
+                }
+                chargerModeOn = true
+                UIApplication.shared.isIdleTimerDisabled = true
+                Judge.logMem("CHARGERMODE on")
+                // describePhotos refuses while "in use"; the person has been away nightPassIdleSeconds, so it runs.
+                let left = await describePhotos(limit: AppModel.nightPassChunk)
+                await refreshDescribedCount()
+                if left == 0 { endChargerMode() }
+            }
+        }
+    }
+    func endChargerMode() {
+        guard chargerModeOn else { return }
+        chargerModeOn = false
+        UIApplication.shared.isIdleTimerDisabled = false
+        nightPassAbort = true
+        lastUse = Date()
+        Judge.logMem("CHARGERMODE off")
+    }
+
     func becameActive() {
         lastUse = Date()                 // opening the app counts as use (FindPicsCore.nightPassAppBusy)
+        startChargerWatch()
         guard initialIndexDone, stage == .ready else { return }
         enqueueIndexing { await self.indexLibrary(purpose: .indexForeground, retryFailed: false) }
     }

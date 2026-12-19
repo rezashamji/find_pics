@@ -205,6 +205,17 @@ struct SearchView: View {
                 searchFieldUp = false
             }
             .overlay { if model.busy && model.results.isEmpty { ProgressView("Understanding your request…") } }
+            .overlay {
+                if model.chargerModeOn {       // describe while charging: black screen, tap to stop
+                    ZStack {
+                        Color.black.ignoresSafeArea()
+                        Text("Describing your photos while charging. \(model.nightPassLine)\nTap to stop.")
+                            .font(.footnote).foregroundStyle(.gray.opacity(0.5)).multilineTextAlignment(.center).padding()
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.endChargerMode() }
+                }
+            }
             .sheet(item: Binding(get: { showing.map { Shown(id: $0) } }, set: { showing = $0?.id })) { s in FullPhoto(id: s.id) }
             .sheet(isPresented: $subjectOpen) {
                 NavigationStack {

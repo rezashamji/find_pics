@@ -4020,3 +4020,34 @@ known tired photos could (none public here; Reza's own labels would).
 The 69 labelled photos hold 2 clear matches (a sleepy man in bed; a mother exhausted in a hospital bed), 26+ unsure (tiny faces, sleeping babies, eyes shut in the sun), the rest no. No wording reaches the bar (>= 13 of 32 AND +.25 over Q0 with CI above 0): best 2 / 32 = .06, same as Q0. NONE ADVANCES; stage 3 (cut by rank on a winner) is not run.
 CONCLUSION (denominators above): on public photos the phone's 4B judge at ~500 px cannot be steered into finding tired people by wording or cut; 0 / 16 + 0 / 48 clear-tired among judge-yes / sampled photos and 6 / 128 top-1 picks across wordings. The structural flaw stands (a single look keeps the top half by rank, 64% of it photos the judge answers NO to) but fixing the cut alone is unmeasurable here (no set with real tired photos) and NOTHING IS PORTED; FindPicsCore is unchanged. Untested and left to Reza: his own labels of 'tired' (the phone's 12-18 labels: 4 of 12), and the 'heavier' camera-angle bias (no public angle-labelled set).
 Options for Reza (not done): show a single look's album only above judge P >= 0.7 and say "no clear match" otherwise (honest, loses nothing the judge believed); gate on face size (judge-yes rate 18% for faces < 40 px vs 11%); a larger checker for tired (the 9B was not tried on this set).
+
+## 74. Train the phone judge (Qwen3-VL-4B) on PERSON LOOKS (tired / heavier / fit) from commercially usable photos with 27B teacher labels - PRE-REGISTRATION (12-19 ~06:30, before any teacher label, eye label or score of this entry)
+Why: RESULTS 73 (public eye labels: 0 of 48 sampled and 6 of 128 top-1 picks clearly tired by wording or cut) and Reza's own library (240 of 480 kept for
+"tired", 4 of the top 12 right; "heavier" top 9 driven by camera angle / clothing). A 4B judge zero-shot does not see tiredness or build at this size.
+DATA (reused, no download): the 313,816 photos of RESULTS 61b (Open Images V4 train, every one CC BY 2.0 per its list; Wikimedia Commons iPhone photos,
+free licences), 500 px long side, none a DISBench photo. NOT used: CelebA (non-commercial), IMDB-WIKI (scraped, research-only). Consequence: no identity
+repeats in these sets, so PAIRWISE "same person, which looks heavier" labels cannot be built from them; the look is trained as an ABSOLUTE yes/no
+question per crop (the app already ranks a person's photos by P(yes) within the person, RESULTS 49c / PersonFirst), which is stated as a limit.
+CROPS: face detector = the phone's (AuraFace pack's SCRFD-10G, det_thresh .5) on a seeded random 150,000 of the 313,816; keep a photo iff its LARGEST face is the
+subject (>= 1.5x the height of any other face, det score >= .7) and the app's body-visible rule holds (face height 3-22% of frame height, >= 2.5 face heights
+below the chin). Crop = engine.person_crop_boxed exactly (twin of FindPicsCore personCrop / boxLineWidth). Gate G1: >= 5,000 such photos, else STOP (no usable
+photos) and report.
+TEACHER: Qwen3.5-27B-FP8 (the RESULTS 61/61b labeller; the 122B / 397B on disk need more GPUs than the 4-GPU cap), greedy, shown the same boxed crop (<= 896 px, JPEG
+q88), one JSON answer per crop: tired {clearly, no, cannot_tell}, build {lean, average, stocky, heavy, cannot_tell}, athletic {yes, no, cannot_tell}.
+Yes labels: tired = "clearly"; heavy = build in {stocky, heavy}; fit = athletic "yes" AND build in {lean, average}. Everything else (incl. cannot_tell) = NO,
+the same rule as the eye protocol (unsure counts as not a match). Photo-level split by md5(id): 80% train / 20% HELD OUT (the held-out photos are never trained on).
+G2, TEACHER vs EYE (before any training; me, blind - sheets shuffled, teacher answer and P not shown; the sheet is the same boxed crop, upscaled from the
+<= 500 px source, so the 900 px bar cannot be met and is stated): per look, 30 random teacher-yes and 30 random teacher-no crops from the TRAIN split (all of
+them when fewer than 30 yes). A look is TRAINABLE iff eye-match among teacher-yes >= .60 AND eye-match among teacher-no <= .10 AND the pool holds >= 150
+teacher-yes in train + >= 24 in held-out. A non-trainable look is dropped and reported (a valid result); if none is trainable STOP.
+TRAIN: LoRA r16 (language + vision, as RESULTS 61) on models/qwen3vl_4b_mlx4sim (the phone's 4-bit-sim weights), 1 epoch, lr 1e-4; loss = binary cross entropy
+of P(yes | yes or no) read from the first token, with the app's prompt ("<question> Answer with one word: yes or no.", crop <= 896 px, JPEG q88). Each crop is
+asked with 3 paraphrases per look (the held-out wording below is never trained). Negatives subsampled to 2 per positive per look. Max 4 requeue GPUs at once,
+20 GPU-hours total across everything (labelling + training + eval); A100 / RTX only; restartable.
+G3, JUDGE vs EYE on the HELD-OUT split, per trainable look, with an unseen paraphrase ("Does the person in the red box look like they need sleep?" / "Is the
+person in the red box carrying extra weight?" / "Is the person in the red box in good physical shape?"): pool = every held-out teacher-yes crop + 3x as many
+random held-out teacher-no crops (cap 400). Rank by P(yes) for (a) the untrained base on the same weights and (b) the trained model; I eye-label (blind, shuffled)
+the top 12 of each (union <= 24). precision@12 = eye matches / 12 (unsure = no). ADOPT (export to MLX, document, NOT shipped into the app) a look iff
+trained p@12 >= 7/12 AND trained - base >= 3/12 AND, on the pool's teacher labels, recall of teacher-yes at P >= .5 >= .60 with false-yes rate on teacher-no
+<= .15. n = 12 per cell is small: exact binomial 95% intervals are reported and a pass is "consistent with", not proof. NOT tested here and left to Reza: his own
+library (no private photos are used), camera-angle bias of "heavier" (no public labelled-angle set), the phone's 4-bit MLX runtime numbers.

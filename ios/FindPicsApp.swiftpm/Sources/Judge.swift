@@ -257,6 +257,15 @@ actor Judge: PhotoJudge {
         }
     }
 
+    /// Several photos per decode (FactsBatch.swift): the raw written text and token count for each image, same order, same prompt and
+    /// sampling as `generate`. `maxBatch` = 1 runs the same loop one photo at a time.
+    func generateBatch(images: [CIImage], prompt: String, maxTokens: Int = 120, maxBatch: Int) async throws -> [(text: String, tokens: Int)] {
+        guard let c = container else { throw NSError(domain: "Judge", code: 1) }
+        return try await c.performGuarded { ctx in
+            try await FactsBatch.generate(ctx: ctx, images: images, prompt: prompt, maxTokens: maxTokens, maxBatch: maxBatch)
+        }
+    }
+
     /// THE WRITER'S OWN GENERATED TOKEN IDS for one image (M103(2)): the cluster will report the first index where
     /// the phone's sequence leaves theirs, which separates prefill (index 0-1: chat template, vision dtype, image
     /// tokens) from decode drift (later) - and that is what is left of the .815-vs-.890 writer gap, now that the

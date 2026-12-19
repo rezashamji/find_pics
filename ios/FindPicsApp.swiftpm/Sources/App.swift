@@ -207,7 +207,15 @@ final class AppModel: ObservableObject {
     var faceEngine: FaceEngine?
     /// The user's face-matching decision (FindPicsCore FaceConsent). Nothing detects, embeds or reads a face unless it
     /// is a current grant: every place that used to build the FaceEngine itself goes through ensureFaceEngine().
-    @Published var faceConsent = FaceConsentStore.standard.load()
+    @Published var faceConsent: FaceConsentRecord = {
+        #if DEBUG
+        // -demoUI (Simulator screenshots) shows the app after the consent screen; held in memory only, never saved.
+        if ProcessInfo.processInfo.arguments.contains("-demoUI") && !ProcessInfo.processInfo.arguments.contains("-demoConsentScreen") {
+            return FaceConsent.granting()
+        }
+        #endif
+        return FaceConsentStore.standard.load()
+    }()
     var faceMatchingOn: Bool { FaceConsent.allowsFaceWork(faceConsent) }
     func ensureFaceEngine() {
         if faceMatchingOn { if faceEngine == nil { faceEngine = try? FaceEngine() } } else { faceEngine = nil }
@@ -429,6 +437,26 @@ final class AppModel: ObservableObject {
             r.checkCalls = check
             r.checkSeconds = check.map { Double($0) * SearchEngine.secondsPerJudgeCall }
             return r
+        }
+        if ProcessInfo.processInfo.arguments.contains("-demoStore") {
+            // App Store screenshots: a sample library of public-domain photos (docs/site/screenshots/CREDITS.md). The photo order
+            // is the Simulator's (newest first = the last file added first), grouped by what each shows; the counts and
+            // the completeness wording are sample text in the app's own format, not a measurement.
+            if ProcessInfo.processInfo.arguments.contains("-demoAll") {
+                let off = Int(ProcessInfo.processInfo.arguments.last ?? "0") ?? 0
+                results = [album("all", Array(ids.dropFirst(off).prefix(12)), judged: 0, note: "\(ids.count) total")]; stage = .ready; return
+            }
+            func pick(_ r: [Int]) -> [String] { r.compactMap { $0 < ids.count ? ids[$0] : nil } }
+            lastQuery = "food photos and my cats"
+            planNote = ""
+            let foodA = album("food photos", pick([0, 1, 2, 16, 17, 15, 13, 14]), judged: 96, note: "Found 8. The AI opened 96 photos and kept 8; a random check of 48 photos it did not open found none missed, so at least 92% of the matches are here, with 95% confidence.")
+            let catsA = album("cats", pick([3, 4, 5]), judged: 48, note: "Found 3. A random check of 48 photos it did not open found none missed: at least 92% found, with 95% confidence.")
+            let dogsA = album("dogs in the snow", pick([21, 22]), judged: 48, note: "Found 2. A random check of 48 photos it did not open found none missed: at least 92% found, with 95% confidence.")
+            let sunA = album("sunsets", pick([6, 7, 8, 12]), judged: 64, note: "Found 4. A random check of 48 photos it did not open found none missed: at least 92% found, with 95% confidence.")
+            results = ProcessInfo.processInfo.arguments.contains("-demoSwap") ? [dogsA, sunA, catsA] : [foodA, catsA]
+            for k in results.indices { results[k].inScope = ids.count }
+            stage = .ready
+            return
         }
         lastQuery = "food photos"
         planNote = "Demo data (Simulator): not a real search."

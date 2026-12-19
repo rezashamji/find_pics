@@ -1,45 +1,44 @@
-# App Store materials (DRAFTS, 2026-11-22)
+# App Store materials (final text 2026-12-19; nothing published or entered into App Store Connect)
 
-Drafts for Reza to edit and approve. Nothing here has been published or entered into App Store Connect. Items marked
-OWNER need Reza's account, money or legal judgement.
+Text below is ready to paste. Items marked OWNER need Reza's Apple ID, money or legal judgement. The submission checklist is at the bottom.
 
 ## Listing
 
-**Name:** find pics
-**Subtitle (30 chars max):** Search your photos, privately
+**Name (30 max):** find pics
+**Subtitle (30 max; 29 used):** Search your photos, privately
 
-**Promotional text (170 max):**
-Type what you're looking for in your own words. find pics searches your library on your iPhone, and nothing is uploaded.
+**Promotional text (170 max, 154 used):**
+Type what you're looking for in your own words. find pics searches your library on your iPhone, says how complete each answer is, and nothing is uploaded.
 
-**Description:**
+**Description (paste as is):**
 find pics searches your photo library the way you'd describe a photo to a friend.
 
-Type "food photos from last summer", "my dog at the beach", "selfies with Mom" or "me looking tired" and find pics
-finds those photos and videos. Save any result as an album with one tap.
+Type "food photos from last summer", "my cats", "dogs in the snow" or "sunsets at the beach" and find pics finds those photos and videos. Save any result as an album with one tap.
 
-Private by design
-- Every photo is read and searched on your iPhone. Nothing is uploaded, ever.
+PRIVATE BY DESIGN
+- Every photo is read and searched on your iPhone. Nothing is uploaded, ever. No accounts, no ads, no tracking.
 - find pics never deletes or edits a photo. It only adds albums, and only when you tap Save.
 
-Honest answers
-- Each answer says how complete it is, for example "found at least 92%, with 95% confidence", based on a
-  random check of the photos it didn't look at closely.
+HONEST ANSWERS
+- Each answer says how complete it is, for example "at least 92% found, with 95% confidence", based on a random check of the photos it did not look at closely.
 
-Gets better while you sleep
+GETS BETTER WHILE YOU SLEEP
 - While your iPhone charges, find pics quietly describes your photos, so searches get faster and more accurate.
 
-People, pets and things
-- Pick a face once and search for that person: "me at the beach", "Dad in a suit".
+PEOPLE, PETS AND THINGS
+- Optional face matching (off until you turn it on): pick a face once, then search "me at the beach" or "Dad in a suit". Face data stays on your phone, and one switch deletes it.
 - Show it a few photos of your pet or a favourite thing, then find every photo of it.
 
-Requirements: iPhone 15 Pro or newer. A one-time download of about 6 GB of on-device AI (Wi-Fi recommended), plus
-1.8 GB later on Wi-Fi while charging.
+REQUIREMENTS
+iPhone 15 Pro or newer (8 GB of memory). A one-time download of about 6 GB of on-device AI (Wi-Fi recommended), plus a further 1.8 GB later on Wi-Fi while charging. Large libraries take time to read the first time; it continues while the phone charges.
 
-**Keywords (100 chars max, comma-separated):**
+**What's New (version 1.0):** First release.
+
+**Keywords (100 chars max; this string is 88):**
 photo search,find photos,private,on-device,albums,people,pets,gallery,AI search,organize
 
 **Category:** Photo & Video (primary), Productivity (secondary)
-**Age rating:** 4+ (no objectionable content; the app only shows the user's own photos)
+**Age rating:** 4+ (answer the questionnaire No to everything; user photos are not "user-generated content" shared with anyone)
 **Price:** OWNER (free is simplest: no tax or banking forms)
 
 ## App Review notes
@@ -55,47 +54,52 @@ library of a few hundred photos or more. Expect questions about face recognition
 ## Export compliance
 Already answered in the app: ITSAppUsesNonExemptEncryption = NO (HTTPS and Apple system crypto only).
 
-## Privacy policy (needs a public URL - OWNER)
-A privacy policy URL is required even when no data is collected. Draft text below; it could be hosted as a GitHub
-Pages page or any simple website. The biometric section needs a legal check (BIPA in Illinois, GDPR "special
-category" data in the EU) before publishing.
+## Privacy policy and support pages (written 12-19; URL needs one OWNER click)
+Static pages, accurate to the code (checked 12-19): docs/site/privacy.html and docs/site/support.html (Markdown copies privacy.md /
+support.md are generated from them; edit the HTML), styled by docs/site/style.css, entry page docs/site/index.html. What they say, and where it
+is true in code: no analytics or accounts (no such SDK in Package.swift); the only network use is the Hugging Face model downloads
+(Judge.swift / FactsWriter.swift via swift-huggingface; the one other URLSession call, in a developer-only parity runner behind DevTools.enabled,
+is compiled to nothing reachable in store builds); photos read from iCloud by iOS (PhotoLibrary.swift); faces only after opt-in
+(FindPicsCore/FaceConsent.swift) and erasable (switch in People).
 
-> **find pics privacy policy** (effective [date])
->
-> find pics searches the photos and videos on your iPhone. It does this entirely on your device.
->
-> **What we collect:** nothing. find pics has no accounts, no analytics, no advertising and no crash reporting.
-> Your photos, and everything find pics computes from them, stay on your iPhone and are never sent to us or anyone
-> else.
->
-> **What find pics stores on your iPhone:** an index of your library (numbers that describe what is in each photo),
-> short written descriptions of your photos, and, if you choose to search for a person, numbers that describe their
-> face so that other photos of them can be found. This is stored inside the app on your device and is deleted when
-> you delete the app.
->
-> **Face recognition:** find pics only compares faces when you pick a person to search for. Face data never leaves
-> your device and is not used for any other purpose. [LEGAL REVIEW: retention, consent wording, BIPA/GDPR.]
->
-> **Network use:** find pics downloads its on-device AI models from Hugging Face (huggingface.co) after asking you.
-> Hugging Face receives a normal web request for those files (like visiting a website); no photo or personal data is
-> included. If your photos are stored in iCloud, iOS may download them to your iPhone so find pics can read them.
->
-> **Your photos are never changed:** find pics never deletes or edits photos. It only creates albums when you tap Save.
->
-> **Children:** find pics does not knowingly collect information from anyone, including children under 13.
->
-> **Contact:** [support email - OWNER]
+Two placeholders remain in privacy.html and support.html: **[SUPPORT EMAIL - OWNER]** and **[DATE OF PUBLICATION - OWNER]**
+(search for "OWNER"). The biometric wording still needs the legal read already on the list (BIPA / GDPR); the app side (opt-in, on-device only,
+one-switch deletion) is built.
 
-## Support URL (OWNER)
-Any page with a way to reach Reza (an email address is enough). Could be the same site as the privacy policy.
+**To publish with GitHub Pages (not done; needs the repo owner):**
+1. github.com/rezashamji/find_pics -> Settings -> Pages -> Source: "Deploy from a branch" -> Branch `main`, folder `/docs` -> Save.
+   (The repo is public, which free Pages requires. docs/.nojekyll is already there so the pages are served as written. The whole docs/ folder
+   becomes public, including internal notes such as STATUS.md; it is already public in the repo.)
+2. After the merge to main, the pages appear within a minute or two at:
+   - Privacy policy URL: `https://rezashamji.github.io/find_pics/site/privacy.html`
+   - Support URL: `https://rezashamji.github.io/find_pics/site/support.html`
+3. Open both in a browser, then paste them into App Store Connect (App Information -> Privacy Policy URL; version page -> Support URL).
 
-## Screenshots (OWNER: needs photos that may be shown publicly)
-Required: 6.9" iPhone screenshots (1320 x 2868), at least 3. Suggested set, each on a demo library of photos Reza
-owns or has rights to (not real friends' faces without consent):
-1. A search typed in plain words with results ("dogs at the beach").
-2. The completeness line under a result ("found at least 92%...").
-3. Saving a result as an album.
-4. The privacy message ("Your photos never leave this phone").
+## Support URL
+`https://rezashamji.github.io/find_pics/site/support.html` once Pages is on (see above). It needs the support email filled in.
+
+## Device rule (done 12-19)
+- Deployment target iOS 17.0 (Package.swift; the built Info.plist says MinimumOSVersion 17.0) and iPhone only (UIDeviceFamily 1).
+  UNVERIFIED: the app has only been run on iOS 27 (device and Simulator); nothing was tried on 17-26. Raising the target to the oldest
+  iOS you have actually tested is a one-line change (`.iOS("17.0")` in Package.swift) and is the safer choice for a first release.
+- UIRequiredDeviceCapabilities: arm64 + metal (FindPicsInfo.plist; confirmed merged into the built Info.plist). The App Store has no key
+  for memory, so "iPhone 15 Pro or newer / 8 GB" is stated in the description and enforced in the app: FindPicsCore `DeviceRule` refuses
+  below 7 GiB of physical memory (8 GB phones report ~7.4-7.9 GiB, 6 GB phones ~5.5; 8 unit tests on the threshold), shows "This iPhone is not
+  supported" before any download or photo read, and stops the background task. Increased-memory-limit entitlement was already present.
+  UNVERIFIED: the refusal screen has not been seen on a real 6 GB phone (none available); the threshold values are from published device specs.
+- Apple Intelligence-only features are optional, so the minimum is not tied to them.
+
+## Screenshots (done 12-19: docs/site/screenshots/, 1320 x 2868 = 6.9")
+Made on the iOS 27 Simulator (iPhone 18 Pro Max, 1320 x 2868 confirmed) with Debug `-demoUI -demoStore`, public-domain/CC0 sample photos
+only (credits: docs/site/screenshots/CREDITS.md), no personal photos. I viewed each at full size: no identifiable person in any shot.
+1. 1_search_results.png: "food photos" and "cats" albums with the completeness line.
+2. 2_more_results.png: dogs / sunsets / cats.
+3. 3_face_matching_consent.png: the face-matching question shown before any face is read (real first-launch screen).
+4. 4_people_face_switch.png: People with the Face matching switch (real screen).
+CAVEAT (disclose if asked): shots 1-2 are laid out by a demo mode; the albums, counts and "at least 92%" lines are sample text in the app's
+own wording, not output of a real search (the Simulator cannot run the AI). Replace them with real searches on a device with a library you may show
+if you want them to be literal. Apple requires at least 1 and allows up to 10; "Save as album" and download screens are not included.
+The store listing's 6.5" slot can reuse these (Apple scales 6.9" down).
 
 ## Open-source credits still to add to About (AboutView.swift)
 ios/ATTRIBUTIONS.md lists the direct ones. Licences checked 11-22 from the package checkouts:
@@ -110,12 +114,31 @@ ios/ATTRIBUTIONS.md lists the direct ones. Licences checked 11-22 from the packa
 
 swift-syntax only runs at build time (macros) and is not in the shipped binary; listing it is harmless.
 
-## Before submitting
-- [ ] OWNER: App Store Connect record (name, bundle id com.rezashamji.findpics, SKU, language).
-- [ ] OWNER: privacy policy + support URLs live.
-- [ ] OWNER: legal view on face matching (BIPA/GDPR).
-- [ ] Replace or remove SelfCheck/face.png (DigiFace-1M, non-commercial) - e.g. a photo of Reza with his OK.
-- [x] Add the transitive credits above to AboutView (done 11-23).
-- [ ] Minimum iOS and device rule for iPhone 15 Pro or newer (8 GB memory).
-- [ ] Screenshots.
-- [ ] Archive a STORE build (no FINDPICS_DEV), upload, TestFlight internal test, then submit.
+## Submission checklist for Reza (only what needs your Apple ID, your money, or a lawyer)
+Done in the repo 12-19 and verified where marked: store configuration compiles (Release, generic iOS, FINDPICS_STORE flags, no developer
+tools in the binary: `scripts/check_store_bundle.sh` OK); SelfCheck face removed from the bundle; face-matching consent + deletion switch;
+8 GB refusal; privacy/support pages; listing text; screenshots; FindPicsCore tests green.
+
+Before you click anything:
+- [ ] Move the old test face out of the bundle folder on your Mac: `mkdir -p ~/find_pics/data/private/selfcheck && mv ~/find_pics/ios/FindPicsApp.swiftpm/Sources/SelfCheck/face.png ~/find_pics/data/private/selfcheck/`
+      (it is untracked, so merging this branch does not remove it; `scripts/check_store_bundle.sh` fails a store build that still has it).
+- [ ] Merge this branch to main and push (the coordinator does this).
+- [ ] Put the Core ML models in Sources/Models as in docs/BUILD_ON_MAC.md (a fresh checkout lacks them; the compile check above passed without them, the app will not run without them).
+- [ ] Fill the two OWNER placeholders in docs/site/privacy.html and support.html (support email, effective date), commit, push.
+- [ ] Legal read of the face-matching wording (BIPA / GDPR) - a lawyer, or accept the risk knowingly. The app asks first, keeps face data on the phone, and deletes it on request.
+
+Apple ID / account clicks:
+1. developer.apple.com: confirm the paid Program membership (team YYP85AQ2C5) and that App ID com.rezashamji.findpics has "Increased Memory Limit" enabled.
+2. GitHub -> Settings -> Pages -> `main` / `/docs` (steps above); open the two URLs.
+3. App Store Connect -> My Apps -> + -> New App: platform iOS, name "find pics", language English (U.S.), bundle ID com.rezashamji.findpics, SKU e.g. findpics-1.
+4. App Information: subtitle, category Photo & Video (secondary Productivity), privacy policy URL, age rating questionnaire (all No -> 4+).
+5. Pricing and Availability: Free (simplest: no tax or banking forms) or set a price (then Agreements, Tax, Banking).
+6. App Privacy: "Data Not Collected" (matches PrivacyInfo.xcprivacy), tracking: No.
+7. Version 1.0 page: paste promotional text, description, keywords, What's New, support URL; upload the four screenshots (6.9" slot);
+   App Review notes: paste RELEASE.md's review notes plus "Face matching is optional and off until the user turns it on (People > Face matching). The test device needs a photo library of a few hundred photos; first launch downloads ~6 GB of models after asking."; no sign-in needed.
+8. Export compliance: already answered in the app (ITSAppUsesNonExemptEncryption = NO).
+9. Build and upload: on your Mac, Xcode -> open ios/FindPicsApp.swiftpm -> scheme "find pics", destination "Any iOS Device (arm64)" -> Product -> Archive (a plain Release archive has no FINDPICS_DEV, so developer tools are off; the entitlements file must be applied as in scripts/build_device_entitled.sh) -> Distribute App -> App Store Connect -> Upload.
+   Then run `bash scripts/check_store_bundle.sh` on the archive's .app (Show in Finder -> Show Package Contents -> Products/Applications).
+   UNVERIFIED: a signed Archive and upload were not run (needs your signing identity); only an unsigned Release compile was.
+10. TestFlight: wait for processing, add yourself as an internal tester, install, go through a first launch on your phone (consent screen -> download -> index -> search; People switch off/on).
+11. Submit for Review; choose manual or automatic release.

@@ -100,10 +100,9 @@ complete the answer is ("found at least X%, 95% confidence"). Nothing is uploade
 2. **Person search on the phone** - time to first answer for "me looking heavier vs me looking fit" with read-ahead
    and the one-walk pair (was ~90 min for one album).
 3. **Faster descriptions** - measure batching several photos per model call on the Mac.
-4. **App Store** (Reza): App Store Connect record, privacy-policy and support URLs (drafts in docs/APP_STORE.md),
-   screenshots, replace `SelfCheck/face.png` (DigiFace-1M, non-commercial; Self-check is hidden in store builds but
-   the file is still bundled), a legal view on face matching (BIPA/GDPR). (Open-source credits in About: done 11-23.)
-5. Supported phones: iPhone 15 Pro or newer (8 GB memory); set the minimum OS and device rule before submission.
+4. **App Store** (Reza): code side done 12-19 (branch blob/148d7853): store compile + bundle check, SelfCheck face no longer bundled, face-matching
+   opt-in + deletion switch, 8 GB refusal, privacy/support pages (docs/site), listing text, screenshots. What is left needs Reza's Apple ID, a legal
+   read of the face wording, and two placeholders (support email, date): the click-by-click list is at the bottom of docs/APP_STORE.md.
 
 ## Known gaps
 - The phone's descriptions differ from the cluster's by ~18% of words (runtime, not pixels); parked, small enough.

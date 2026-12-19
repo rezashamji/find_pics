@@ -78,14 +78,15 @@ class Model:
 
 def train():
     looks = arg("looks", "tired,heavy,fit").split(","); out = Path(arg("out")); out.mkdir(parents=True, exist_ok=True)
-    epochs, neg, bs, accum, lr = float(arg("epochs", "2")), int(arg("neg", "2")), 8, 2, float(arg("lr", "1e-4"))
+    epochs, neg, bs, accum, lr = float(arg("epochs", "1")), int(arg("neg", "2")), 8, 2, float(arg("lr", "1e-4"))
     C = load(); C = C[C.split == "train"]
     ex = []
     for lk in looks:
         pos = C[C[lk] == 1]; ng = C[C[lk] == 0]
         ng = ng.sample(n=min(len(ng), neg * len(pos)), random_state=0)
         for r, y in [(x, 1) for x in pos.to_dict("records")] + [(x, 0) for x in ng.to_dict("records")]:
-            ex.append((r, lk, y))
+            for q in QUESTIONS[lk]["train"]:      # every crop asked with all 3 training wordings (RESULTS 74)
+                ex.append((r, lk, y, q))
     random.Random(0).shuffle(ex)
     print("examples", len(ex), {lk: int(C[lk].sum()) for lk in looks}, flush=True)
     M = Model(train=True)
@@ -100,10 +101,10 @@ def train():
     t0 = time.time(); run = 0.0; step = 0
     for i0 in range(0, len(order) - bs + 1, bs):
         g = [ex[j] for j in order[i0:i0 + bs]]
-        qs = [random.Random(hash((r["id"], lk, i0)) & 0xffff).choice(QUESTIONS[lk]["train"]) for r, lk, _ in g]
+        qs = [q for _, _, _, q in g]
         with torch.autocast("cuda", dtype=torch.bfloat16):
-            z = M.logit_margin([crop_of(r) for r, _, _ in g], qs)
-        y = torch.tensor([float(y) for _, _, y in g], device="cuda")
+            z = M.logit_margin([crop_of(r) for r, _, _, _ in g], qs)
+        y = torch.tensor([float(t[2]) for t in g], device="cuda")
         loss = torch.nn.functional.binary_cross_entropy_with_logits(z, y) / accum
         loss.backward(); run += float(loss) * accum
         if (i0 // bs + 1) % accum == 0:

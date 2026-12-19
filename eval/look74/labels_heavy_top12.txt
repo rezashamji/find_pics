@@ -1,0 +1,18 @@
+# labels written blind (sheets shuffled; base/trained membership not shown) before opening key_heavy.json. m=match n=no u=unsure(=no). 12-19
+t_01 1 m
+t_01 2 u
+t_01 3 m
+t_01 4 m
+t_01 5 m
+t_01 6 m
+t_02 1 u
+t_02 2 m
+t_02 3 m
+t_02 4 m
+t_02 5 m
+t_02 6 m
+t_03 1 m
+t_03 2 m
+t_03 3 m
+t_03 4 m
+t_03 5 m

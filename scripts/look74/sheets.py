@@ -59,7 +59,7 @@ def top12():
     S = [pd.read_parquet(f) for f in fs]
     items = {}
     for name, d in zip(("base", "trained"), S):
-        for lk in LOOKS:
+        for lk in arg('looks','heavy').split(','):
             t = d[(d.look == lk) & (d.wording == "held")]
             t = t.merge(load()[["id", lk]].rename(columns={lk: "teacher"}), on="id")
             yes = t[t.teacher == 1]; no = t[t.teacher == 0].sample(n=min(len(t[t.teacher == 0]), 3 * len(yes)), random_state=74).head(400 - len(yes))

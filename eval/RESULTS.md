@@ -4051,3 +4051,21 @@ the top 12 of each (union <= 24). precision@12 = eye matches / 12 (unsure = no).
 trained p@12 >= 7/12 AND trained - base >= 3/12 AND, on the pool's teacher labels, recall of teacher-yes at P >= .5 >= .60 with false-yes rate on teacher-no
 <= .15. n = 12 per cell is small: exact binomial 95% intervals are reported and a pass is "consistent with", not proof. NOT tested here and left to Reza: his own
 library (no private photos are used), camera-angle bias of "heavier" (no public labelled-angle set), the phone's 4-bit MLX runtime numbers.
+
+74 RESULT (12-19; labels eval/look74/labels_audit.txt and labels_heavy_top12.txt, each written blind and committed/finished before its key was opened; code scripts/look74/*; data + adapter on the cluster only under find_pics/data/public/look74, nothing private used):
+G1 PASSED: 100,000 random photos of the 313,816 -> 44,163 with a face -> 9,937 subject-with-body candidates (cluster job, free gpu_test GPU, ~11 min). Teacher: Qwen3.5-27B-FP8, 9,937 crops in 752 s on one RTX PRO 6000 (12 not parsed, counted NO).
+Teacher answers on the 9,937: tired clearly 30 / no 8,371 / cannot_tell 1,524; build lean 1,766, average 3,246, stocky 134, heavy 179, cannot_tell 4,600; athletic yes 1,184 / no 1,487 / cannot_tell 7,254. Split 7,983 train / 1,954 held out.
+Teacher-yes counts (train / held): tired 26 / 4, heavy 252 / 61, fit 828 / 219.
+G2 (teacher vs my blind eye labels, 176 crops, TRAIN split; unsure counts as no; 30 teacher-yes + 30 teacher-no per look, all 26 for tired):
+| look | teacher-yes that are eye matches | teacher-no that are eye matches | pool gate (>=150 train yes, >=24 held) | TRAINABLE |
+|---|---|---|---|---|
+| tired | 5 / 26 (.19; 14 unsure: sleeping babies and adults, no visible tiredness cue) | 1 / 30 | 26 / 4: FAIL | NO |
+| heavy | 19 / 30 (.63) | 1 / 30 | 252 / 61: pass | YES (precision CI wide: 30 labels) |
+| fit | 15 / 30 (.50) | 1 / 30 | 828 / 219: pass | NO (< .60; 9 teacher-yes are average or stocky bodies, e.g. cyclists, a man in a jacket) |
+So only HEAVY was trained, as pre-registered. TIRED is a real negative result, not a tuning failure: 30 of 9,937 (0.3%) licensed everyday photos with a readable subject are clearly tired even by a 27B teacher, and 5 of the teacher's 26 yeses survive my eye check; there is no commercially usable public source of tired people here to train on.
+TRAIN (heavy only): 252 positives + 504 random negatives from the train split, each crop asked with the 3 training wordings = 2,268 examples, 1 epoch = 141 steps (bs 8 x accum 2), LoRA r16 language + vision on models/qwen3vl_4b_mlx4sim, lr 1e-4; 125 s on one RTX PRO 6000 (final training loss not logged below .55 at step 25; no validation curve). Total requeue GPU-hours for the whole entry: 0.72 of 20 (cluster usage counter; the detector run was on free gpu_test).
+G3 (held-out split, UNSEEN wording "Is the person in the red box carrying extra weight?"; pool = 61 teacher-yes + 183 random teacher-no):
+- vs TEACHER labels (not eye truth): recall of teacher-yes at P >= .5: base .672 (41/61) -> trained .836 (51/61); false-yes on teacher-no at P >= .5: base .048 -> trained .054 (of 1,893 held-out teacher-no); AUC vs teacher: base .856 -> trained .957 (on all 1,954 held-out crops; a training wording: .886 -> .978).
+- vs MY EYE (top 12 of the pool, 17 distinct crops, 3 sheets, blind): base 11 / 12 right, trained 11 / 12 right (the one unsure each; exact 95% interval about .62-1.00 for both).
+ADOPTION RULE: trained p@12 >= 7/12 passes, but trained - base >= 3/12 is 0/12: NOT ADOPTED. Reading: the top of the pool is easy (clearly heavier people, the base already puts them first), so p@12 on this pool cannot show a gain; the teacher-label metrics do move (recall .67 -> .84, AUC .86 -> .96) but they inherit the teacher's errors (63% precision at the yes labels by my eye) and were not part of the adoption rule. Nothing exported to MLX; FindPicsCore and the app are unchanged.
+What this does NOT say: that the trained adapter fixes "heavier" on Reza's library. The actual failure there was camera angle / clothing / close-up faces on one person across years; this set has no identity repeats, so within-person ranking, angle bias and the pairwise task are untested. Not measured: depth beyond rank 12 by eye, the 4-bit MLX form of the adapter, the phone.

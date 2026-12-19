@@ -2372,9 +2372,12 @@ final class AppModel: ObservableObject {
         if DevTools.enabled, let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
             let flag = dir.appendingPathComponent("save_albums.flag")
             if FileManager.default.fileExists(atPath: flag.path) {
+                // the flag's text, when not "yes", tags the album names so a second save never looks like the first
+                let tag = ((try? String(contentsOf: flag, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let suffix = tag.isEmpty || tag == "yes" ? "" : " (\(tag))"
                 try? FileManager.default.removeItem(at: flag)
                 for r in results where !r.found.isEmpty {
-                    do { try await PhotoLibrary.saveAlbum(named: "find pics - \(r.name)", ids: r.found)
+                    do { try await PhotoLibrary.saveAlbum(named: "find pics - \(r.name)\(suffix)", ids: r.found)
                          Judge.logMem("SAVEDALBUM find pics - \(r.name): \(r.found.count) photos") }
                     catch { Judge.logMem("SAVEDALBUM failed \(r.name): \(error)") }
                 }

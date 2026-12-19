@@ -5275,3 +5275,7 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
   looks heavier" labels made by a large open VLM on commercially usable photos (Open Images, CC-BY) on the cluster;
   (3) ask the person for examples in the SAME setting (both sides as mirror/body shots) and warn when the two example
   sets differ mainly in setting. (3) is cheap and testable tomorrow; (2) is the real fix.
+- 05:23 a new dev build was installed while the phone stayed locked under mirroring: it cannot launch ("Unable to Verify
+  App", internet required - also on Harvard Secure), so no phone work until Reza unlocks it. Rule added: don't install
+  builds the phone can't verify. Started a helper to TRAIN the 4B judge on person looks on the cluster (teacher labels
+  from the large VLM already on disk, eye-audited, LoRA on requeue A100/RTX within 4 GPUs / 20 GPU-h).

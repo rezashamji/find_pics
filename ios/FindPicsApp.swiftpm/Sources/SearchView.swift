@@ -78,10 +78,7 @@ struct SearchView: View {
                                          ask: "Is this a food photo?")
                     }
                 }
-                ForEach(model.results) { r in
-                    AlbumCard(r: r, groups: model.bursts[r.id] ?? [], opened: $opened, showing: $showing, saved: $saved)
-                }
-                if let offer = model.lookPairOffer {   // shown at once: examples need no judge pass (Reza 12-18: "don't see teach it with examples")
+                if let offer = model.lookPairOffer {   // ABOVE the albums (12-19: under 300 photos nobody could reach it); shown at once: examples need no judge pass (Reza 12-18: "don't see teach it with examples")
                     // the sheet hangs off this button (one .sheet per view; see the foodNotion button above)
                     VStack(alignment: .leading, spacing: 4) {
                         Button(offer.using == nil ? "Teach it with example photos" : "Change my example photos") { lookExamplesOpen = true }
@@ -111,6 +108,9 @@ struct SearchView: View {
                     .fullScreenCover(isPresented: $labelOpen) {
                         if let s = labelSession { LookLabelView(s: s) { labelOpen = false } }
                     }
+                }
+                ForEach(model.results) { r in
+                    AlbumCard(r: r, groups: model.bursts[r.id] ?? [], opened: $opened, showing: $showing, saved: $saved)
                 }
                 if model.lookingOn {
                     // RESULTS 44b: after the first answer the search keeps looking, paced by the phone's temperature

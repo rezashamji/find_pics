@@ -5,6 +5,7 @@
 import CoreImage
 @preconcurrency import FindPicsCore
 import Foundation
+import Photos
 import SwiftUI
 import UIKit
 
@@ -307,5 +308,53 @@ extension AppModel {
         let negatives = await people.negatives(for: o.person, owner: owner)
         let c = await SearchEngine.lookLabelCandidates(index: index, person: o.person, refs: refs, others: others, negatives: negatives)
         return LookLabelSession(person: o.person, nameA: o.nameA, nameB: o.nameB, candidates: c)
+    }
+}
+
+// MARK: - Developer: export the judge's crops of the person's photos in named albums (12-19, Reza: "weight loss june 5 to
+// august 30" = heavier, "summer lock in" = fit progress pics) as WEAK training data for the look judge. Documents/
+// export_albums.txt holds one album title per line; crops go to Documents/album_export/<album stem>/<photo stem>.jpg with
+// an index.json. Read-only on Photos; nothing leaves the phone except what the Mac pulls over the cable.
+extension AppModel {
+    func exportAlbumCrops() async {
+        guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+              let txt = try? String(contentsOf: dir.appendingPathComponent("export_albums.txt"), encoding: .utf8) else {
+            Judge.logMem("ALBUMEXPORT no export_albums.txt"); return
+        }
+        let titles = txt.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let person = lookPairOffer?.person ?? "me"
+        guard let refs = await people.refs(for: person, owner: owner) else { Judge.logMem("ALBUMEXPORT no face refs for \(person)"); return }
+        await ensureGroups()
+        let others = await people.otherGroups(excluding: refs)
+        let negatives = await people.negatives(for: person, owner: owner)
+        let cands = await SearchEngine.lookLabelCandidates(index: index, person: person, refs: refs, others: others, negatives: negatives)
+        let byId = Dictionary(cands.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for title in titles {
+            let cols = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
+            var ids = [String]()
+            cols.enumerateObjects { c, _, _ in
+                guard c.localizedTitle?.lowercased() == title.lowercased() else { return }
+                PHAsset.fetchAssets(in: c, options: nil).enumerateObjects { a, _, _ in ids.append(a.localIdentifier) }
+            }
+            let out = dir.appendingPathComponent("album_export").appendingPathComponent(lookLabelFileStem(title))
+            try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            var rows = [[String: Any]](), written = 0, noFace = 0
+            for id in ids {
+                guard let c = byId[id] else { noFace += 1; continue }
+                guard c.face.frameT == nil,                      // videos: the face is in a frame, not the poster; skipped here
+                      case .full(let ui) = await PhotoLibrary.read(id, side: 1280, purpose: .judge), let cg = ui.cgImage,
+                      let jpg = SearchEngine.labelCropJPEG(cg, face: c.face) else { continue }
+                let stem = lookLabelFileStem(id)
+                try? jpg.write(to: out.appendingPathComponent(stem + ".jpg"))
+                let taken = await index.entries[id]?.taken
+                rows.append(["id": id, "file": stem + ".jpg", "taken": taken ?? 0])
+                written += 1
+            }
+            if let d = try? JSONSerialization.data(withJSONObject: ["album": title, "photos": ids.count, "rows": rows], options: [.prettyPrinted]) {
+                try? d.write(to: out.appendingPathComponent("index.json"))
+            }
+            Judge.logMem("ALBUMEXPORT \(title): \(ids.count) items, \(written) crops of \(person), \(noFace) without a body-visible face of \(person)")
+        }
+        Judge.logMem("ALBUMEXPORT done")
     }
 }

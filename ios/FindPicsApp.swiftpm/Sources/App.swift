@@ -603,6 +603,7 @@ final class AppModel: ObservableObject {
             if q.lowercased().hasPrefix("#factsindex") {
                 await runFactsIndex(count: q.split(separator: " ").compactMap { Int($0) }.first ?? 300); return
             }
+            if q.lowercased() == "#exportalbums" { await exportAlbumCrops(); return }
             if q.lowercased() == "#factsparity" { await runFactsParity(); return }
             #if DEBUG || FINDPICS_DEV
             if q.lowercased().hasPrefix("#factsbatch") {

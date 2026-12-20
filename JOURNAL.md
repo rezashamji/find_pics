@@ -5284,3 +5284,7 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
 - Pre-registered 94a370a4 first. Data = RESULTS 61b's 313k licensed photos (no new download); 100k face-detected -> 9,937 subject-with-body crops; 27B teacher labels (752 s). Tired: only 30 / 9,937 yes (5 of the 26 train yeses real by eye) -> dropped. Fit: 15/30 eye-right -> dropped. Heavy: 19/30 eye-right, passed, LoRA trained (125 s, 2,268 examples).
 - Held-out: vs teacher recall .67 -> .84, AUC .86 -> .96; by eye precision@12 11/12 vs 11/12 -> rule (+3/12) not met, nothing exported. 0.72 requeue GPU-hours; lab disk +154 MB adapter + a few MB.
 - Process notes: the gatekeeper has no way to copy files in; used hex over `run` (scripts/look74/put.py). It refuses "eval/" and "~" anywhere in the command (kept scripts under scripts/look74, no tilde). gpu_test accepts only one job at a time per user (array refused). envs/vllm has onnxruntime without CUDA for insightface on this node: use envs/fp for the detector.
+- 12-19 17:44 (phone verified after Reza opened it on cellular): example pair with the subject filter, 455 s (crop cache
+  warm), 350 compared, heavier 28 / fit 205 / 117 neither. Heavier's visible top 12 are still dressed group/party photos:
+  the filter removes screenshots/FaceTime but the image embedder separates setting, not weight. Next: examples in the
+  same setting (heavier ones as body/mirror shots), or a body-shape signal.

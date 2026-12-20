@@ -541,10 +541,11 @@ extension SearchEngine {
     }
 
     /// The person crop of an already-read photo, red box drawn when `boxed` (what the judge is shown).
-    static func cropAround(_ cg: CGImage, face: StoredFace, boxed: Bool) -> CIImage? {
+    static func cropAround(_ cg: CGImage, face: StoredFace, boxed: Bool, body: Bool = false) -> CIImage? {
         let sx = Double(cg.width) / face.imageW, sy = Double(cg.height) / face.imageH
         let fr = Rect(face.box[0] * sx, face.box[1] * sy, face.box[2] * sx, face.box[3] * sy)
-        let (crop, box) = personCrop(face: fr, imageW: Double(cg.width), imageH: Double(cg.height))
+        let (crop, box) = body ? personBodyCrop(face: fr, imageW: Double(cg.width), imageH: Double(cg.height))
+                               : personCrop(face: fr, imageW: Double(cg.width), imageH: Double(cg.height))
         let cw = Int(crop.x2 - crop.x1), ch = Int(crop.y2 - crop.y1)
         guard cw > 0, ch > 0, let sub = cg.cropping(to: CGRect(x: crop.x1, y: crop.y1, width: Double(cw), height: Double(ch))),
               let ctx = CGContext(data: nil, width: cw, height: ch, bitsPerComponent: 8, bytesPerRow: 0,

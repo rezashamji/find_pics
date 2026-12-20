@@ -140,8 +140,8 @@ extension SearchEngine {
     }
 
     /// The judge's crop as saved for training: exactly redBoxCrop's picture, its long side at most 896 px (the judge's size).
-    static func labelCropJPEG(_ cg: CGImage, face: StoredFace) -> Data? {
-        guard let ci = cropAround(cg, face: face, boxed: true) else { return nil }
+    static func labelCropJPEG(_ cg: CGImage, face: StoredFace, body: Bool = false) -> Data? {
+        guard let ci = cropAround(cg, face: face, boxed: true, body: body) else { return nil }
         let ctx = CIContext()
         guard var out = ctx.createCGImage(ci, from: ci.extent) else { return nil }
         let long = max(out.width, out.height)
@@ -405,5 +405,27 @@ extension AppModel {
             Judge.logMem("ALBUMEXPORT \(title): \(ids.count) items, \(written) crops of \(person), \(noFace) without a body-visible face of \(person)")
         }
         Judge.logMem("ALBUMEXPORT done")
+    }
+}
+
+// MARK: - Developer: re-make every labelled photo's crop with the BODY box (12-19: the head box hid the body from the judge)
+extension AppModel {
+    func exportLabelBodyCrops() async {
+        guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let out = dir.appendingPathComponent("look_labels_body")
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let labels = await LookLabelDisk.shared.snapshot().labels
+        var n = 0, failed = 0
+        for l in labels {
+            let face = StoredFace(box: l.box, imageW: l.imageW, imageH: l.imageH, confidence: 1, frameT: l.frameT, frame: nil, row: 0)
+            var cg: CGImage?
+            if let t = l.frameT {
+                if let ci = await VideoFrames.frame(l.id, at: t) { cg = CIContext().createCGImage(ci, from: ci.extent) }
+            } else if case .full(let ui) = await PhotoLibrary.read(l.id, side: 1280, purpose: .judge) { cg = ui.cgImage }
+            guard let c = cg, let jpg = SearchEngine.labelCropJPEG(c, face: face, body: true) else { failed += 1; continue }
+            try? jpg.write(to: out.appendingPathComponent(lookLabelFileStem(l.id) + ".jpg")); n += 1
+            if n % 50 == 0 { Judge.logMem("LABELBODY \(n) of \(labels.count)") }
+        }
+        Judge.logMem("LABELBODY done \(n) written, \(failed) failed")
     }
 }

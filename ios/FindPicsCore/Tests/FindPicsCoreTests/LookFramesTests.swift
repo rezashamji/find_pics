@@ -64,3 +64,16 @@ final class LookFramesTests: XCTestCase {
         XCTAssertEqual(s.labels.count, 1); XCTAssertNil(s.labels[0].frameT)
     }
 }
+
+final class BodyCropTests: XCTestCase {
+    func testBodyCropReachesBelowTheWaistAndBoxCoversBody() {
+        let face = Rect(400, 100, 500, 220)                       // 100 x 120 face in a 1000 x 2000 photo
+        let (crop, box) = personBodyCrop(face: face, imageW: 1000, imageH: 2000)
+        XCTAssertEqual(crop.y2, 220 + 8 * 120)                    // ~8 face heights below the chin
+        let (c0, _) = personCrop(face: face, imageW: 1000, imageH: 2000)
+        XCTAssertGreaterThan(crop.y2, c0.y2)
+        XCTAssertGreaterThan(box.y2 - box.y1, 6 * 120.0)          // the box is a body, not a head
+        XCTAssertTrue(isBodyLook("Is the person in the red box looking heavier?"))
+        XCTAssertFalse(isBodyLook("Does the person in the red box look tired?"))
+    }
+}

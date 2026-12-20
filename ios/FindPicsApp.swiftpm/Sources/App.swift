@@ -608,6 +608,11 @@ final class AppModel: ObservableObject {
             if q.lowercased().hasPrefix("#factsindex") {
                 await runFactsIndex(count: q.split(separator: " ").compactMap { Int($0) }.first ?? 300); return
             }
+            if q.lowercased() == "#labelbody" {
+                guard await PhotoLibrary.requestAccess() else { stage = .noAccess; return }
+                await loadStores(); stage = .ready
+                await exportLabelBodyCrops(); return
+            }
             if q.lowercased() == "#exportalbums" {
                 guard await PhotoLibrary.requestAccess() else { stage = .noAccess; return }
                 await loadStores(); stage = .ready

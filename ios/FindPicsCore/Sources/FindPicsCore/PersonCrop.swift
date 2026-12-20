@@ -21,3 +21,25 @@ public func personCrop(face f: Rect, imageW w: Double, imageH h: Double) -> (cro
 
 /// Line width of the red box (vlm.draw_box: max(3, int(0.006 * longest side))).
 public func boxLineWidth(cropW: Double, cropH: Double) -> Int { max(3, Int(0.006 * max(cropW, cropH))) }
+
+/// BODY crop for body looks (heavier / fitter / slimmer ...): 12-19, checking the trained judge's top "heavier" picks, the
+/// head-and-shoulders box and a crop that stops near the waist meant the judge rated a FACE, not a body. This crop runs
+/// from above the head to ~8 face heights below the chin (or the photo's edge), 2.2 face widths each side, and the red
+/// box covers the whole body inside it. Same coordinate conventions as personCrop.
+public func personBodyCrop(face f: Rect, imageW w: Double, imageH h: Double) -> (crop: Rect, box: Rect) {
+    let fw = f.x2 - f.x1, fh = f.y2 - f.y1
+    let crop = Rect(Double(Int(max(0, f.x1 - 2.2 * fw))), Double(Int(max(0, f.y1 - 0.6 * fh))),
+                    Double(Int(min(w, f.x2 + 2.2 * fw))), Double(Int(min(h, f.y2 + 8.0 * fh))))
+    let cx = max(0, f.x1 - 2.2 * fw), cy = max(0, f.y1 - 0.6 * fh)
+    let cw = crop.x2 - crop.x1, ch = crop.y2 - crop.y1
+    let box = Rect(max(0, f.x1 - cx - 1.4 * fw), max(0, f.y1 - cy - 0.3 * fh), min(cw, f.x2 - cx + 1.4 * fw), min(ch, f.y2 - cy + 7.5 * fh))
+    return (crop, box)
+}
+
+/// A comparison of the BODY ("heavier", "fitter", "slimmer", "skinnier", "leaner", "fatter", "chubbier", "muscular", build/
+/// physique words) uses personBodyCrop; every other look keeps the head-and-shoulders personCrop.
+public func isBodyLook(_ q: String?) -> Bool {
+    guard let q else { return false }
+    return q.range(of: #"(?i)\b(heavier|fitter|fit|slimmer|thinner|skinnier|leaner|fatter|chubbier|chubby|overweight|muscular|toned|athletic|in shape|out of shape|build|physique|body|figure)\b"#,
+                   options: .regularExpression) != nil
+}

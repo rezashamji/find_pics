@@ -1,0 +1,295 @@
+// LABEL MY PHOTOS (12-19): the person teaches the app what "me looking heavier" / "me looking fit" mean on their own
+// photos. One photo at a time, shown large with the red box the judge sees, four answers. The labels (and, per label,
+// the judge's own red-box crop) stay on this phone: Application Support/look_labels.json and Documents/look_labels/.
+// Nothing is written to the Photos library and nothing is sent anywhere. Pure logic: FindPicsCore/LookLabels.swift.
+import CoreImage
+@preconcurrency import FindPicsCore
+import Foundation
+import SwiftUI
+import UIKit
+
+/// The labels file and the saved crops (the app's own container; a developer can pull Documents over the cable).
+actor LookLabelDisk {
+    static let shared = LookLabelDisk()
+    private var store = LookLabelStore()
+    private var loaded = false
+    private let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("look_labels.json")
+    private let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("look_labels", isDirectory: true)
+
+    private func load() {
+        if loaded { return }
+        loaded = true
+        if let d = try? Data(contentsOf: file), let s = LookLabelStore.decode(d) { store = s }
+    }
+    private func save() {
+        guard let d = store.encoded() else { return }
+        try? d.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+    func snapshot() -> LookLabelStore { load(); return store }
+    func cropURL(_ id: String) -> URL { dir.appendingPathComponent(lookLabelFileStem(id) + ".jpg") }
+
+    func add(_ l: LookLabel, crop: Data?) {
+        load(); store.add(l); save()
+        if let crop {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? crop.write(to: cropURL(l.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+    func attachCrop(_ id: String, _ crop: Data) {
+        load()
+        guard store.uses(id) else { return }          // undone while the crop was being made
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? crop.write(to: cropURL(id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+    func undo(person: String, nameA: String, nameB: String) -> LookLabel? {
+        load()
+        guard let l = store.undo(person: person, nameA: nameA, nameB: nameB) else { return nil }
+        save()
+        if !store.uses(l.id) { try? FileManager.default.removeItem(at: cropURL(l.id)) }
+        return l
+    }
+    /// Face matching switched off: the labels hold face boxes and photo ids, so they go too.
+    func eraseAll() {
+        store = LookLabelStore(); loaded = true
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.removeItem(at: dir)
+    }
+}
+
+struct LabelCandidate { let id: String; let face: StoredFace; let faceIndex: Int }
+
+extension SearchEngine {
+    /// The photos to label, in walk order: the person's SUBJECT photos with the body in the frame (the same set the example
+    /// sort compares: subjectItems + bodyShown), spread over time by lookWalkOrder (cap per event as the example path).
+    static func lookLabelCandidates(index: PhotoIndex, person: String, refs r0: [[Float]], others: [[[Float]]],
+                                    negatives: [[Float]]) async -> [LabelCandidate] {
+        let f = await index.allFaces()
+        let small = await index.uncheckedFaceItems()
+        let ids = Array(Set(f.item)).sorted()
+        let num = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        let items = await index.libraryItems(order: ids)
+        let m = matchPerson(faces: f.emb, faceItem: f.item.map { num[$0]! }, faceChecked: f.item.map { !small.contains($0) },
+                            nItems: ids.count, inScope: [Bool](repeating: true, count: ids.count), refs: r0, others: others,
+                            profile: SearchEngine.faceProfile, negatives: negatives)
+        let best = m.best
+        let subject = subjectItems(faces: f, ids: ids, items: items, best: best, members: m.members)
+        let cand = m.members.filter { subject.contains($0) && bodyShown(f.box[best[$0]]) }
+        let pids = cand.map { ids[$0] }
+        let taken = await index.entries
+        let ev = events(pids.map { taken[$0]?.taken })
+        let eventOf = Dictionary(uniqueKeysWithValues: zip(pids, ev.map(String.init)))
+        let seed = Int(truncatingIfNeeded: fnv1a64(person))
+        let order = lookWalkOrder(ids: pids, eventOf: eventOf, seed: seed, cap: exampleEventCap)
+        // position of the chosen face among the photo's own faces (stable across runs, unlike the global face row)
+        var rank = [Int: Int](), seen = [String: Int]()
+        for (i, it) in f.item.enumerated() { rank[i] = seen[it, default: 0]; seen[it, default: 0] += 1 }
+        return order.map { n in
+            let k = cand[n]
+            return LabelCandidate(id: ids[k], face: f.box[best[k]], faceIndex: rank[best[k]] ?? 0)
+        }
+    }
+
+    /// The photo with the judge's red box on it, for the card: the person crop's box mapped back into the whole frame.
+    static func labelBoxFraction(face: StoredFace, imageW: Double, imageH: Double) -> CGRect {
+        let sx = imageW / face.imageW, sy = imageH / face.imageH
+        let fr = Rect(face.box[0] * sx, face.box[1] * sy, face.box[2] * sx, face.box[3] * sy)
+        let (crop, box) = personCrop(face: fr, imageW: imageW, imageH: imageH)
+        return CGRect(x: (crop.x1 + box.x1) / imageW, y: (crop.y1 + box.y1) / imageH,
+                      width: (box.x2 - box.x1) / imageW, height: (box.y2 - box.y1) / imageH)
+    }
+
+    /// The judge's crop as saved for training: exactly redBoxCrop's picture, its long side at most 896 px (the judge's size).
+    static func labelCropJPEG(_ cg: CGImage, face: StoredFace) -> Data? {
+        guard let ci = cropAround(cg, face: face, boxed: true) else { return nil }
+        let ctx = CIContext()
+        guard var out = ctx.createCGImage(ci, from: ci.extent) else { return nil }
+        let long = max(out.width, out.height)
+        if long > 896 {
+            let s = 896.0 / Double(long), w = max(1, Int((Double(out.width) * s).rounded())), h = max(1, Int((Double(out.height) * s).rounded()))
+            guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            c.interpolationQuality = .high
+            c.draw(out, in: CGRect(x: 0, y: 0, width: w, height: h))
+            guard let r = c.makeImage() else { return nil }
+            out = r
+        }
+        return UIImage(cgImage: out).jpegData(compressionQuality: 0.92)
+    }
+}
+
+/// One photo on a card: the picture and whether it is the full-resolution read (the crop for training needs that).
+struct LabelPhoto { let image: UIImage; let full: Bool }
+
+@MainActor
+final class LookLabelSession: ObservableObject {
+    let person: String, nameA: String, nameB: String
+    private let candidates: [LabelCandidate]
+    private var refused = Set<String>()
+    private var labelled = Set<String>()
+    private var cache = [String: LabelPhoto]()
+    private var loading = Set<String>()
+    private var shown: [String] = []                  // ids labelled this session, newest last (for Undo's card)
+    private var undone: [LabelCandidate] = []         // photos to show again, newest first
+    @Published private(set) var current: LabelCandidate?
+    @Published private(set) var photo: LabelPhoto?
+    @Published private(set) var counts = LookLabelCounts()
+    @Published private(set) var loadingNote = ""
+
+    init(person: String, nameA: String, nameB: String, candidates: [LabelCandidate]) {
+        self.person = person; self.nameA = nameA; self.nameB = nameB; self.candidates = candidates
+    }
+    var progress: String { lookLabelProgressLine(done: counts.total) }
+    var canUndo: Bool { !shown.isEmpty }
+    var empty: Bool { candidates.isEmpty }
+
+    func start() async {
+        let s = await LookLabelDisk.shared.snapshot()
+        labelled = s.labelled(person: person, nameA: nameA, nameB: nameB)
+        counts = s.counts(person: person, nameA: nameA, nameB: nameB)
+        advance()
+    }
+
+    private func queue() -> [LabelCandidate] {
+        let ok = Set(lookLabelQueue(walk: candidates.map(\.id), labelled: labelled, refused: refused))
+        return candidates.filter { ok.contains($0.id) }
+    }
+
+    private func advance() {
+        let q = undone.isEmpty ? queue() : undone + queue()
+        current = q.first; photo = nil
+        guard let c = current else { loadingNote = ""; return }
+        for n in q.dropFirst().prefix(3) { prefetch(n.id) }
+        if let p = cache[c.id], p.full { photo = p; loadingNote = ""; return }
+        photo = cache[c.id]
+        loadingNote = photo == nil ? "Loading photo..." : "Getting the sharp version..."
+        let id = c.id
+        Task { await showFull(id) }
+    }
+
+    /// The photo on screen: local copy first (already there or fast), then the full read, which may download from iCloud.
+    private func showFull(_ id: String) async {
+        if cache[id] == nil, let ui = await PhotoLibrary.image(id, side: 1280, network: false) { cache[id] = LabelPhoto(image: ui, full: false); if current?.id == id { photo = cache[id] } }
+        if case .full(let ui) = await PhotoLibrary.read(id, side: 1280, purpose: .judge) {
+            cache[id] = LabelPhoto(image: ui, full: true)
+        }
+        guard current?.id == id else { return }
+        if let p = cache[id] { photo = p; loadingNote = p.full ? "" : "Showing a smaller copy (the original is not on this phone yet)." }
+        else { refused.insert(id); advance() }       // unreadable: skip it
+    }
+
+    /// Next three photos: the local copy only, no iCloud download.
+    private func prefetch(_ id: String) {
+        guard cache[id] == nil, !loading.contains(id) else { return }
+        loading.insert(id)
+        Task {
+            let ui = await PhotoLibrary.image(id, side: 1280, network: false)
+            loading.remove(id)
+            if let ui, cache[id] == nil { cache[id] = LabelPhoto(image: ui, full: false) }
+            // keep memory small: only photos near the front stay
+            if cache.count > 8 { for k in cache.keys where k != current?.id && !queue().prefix(4).contains(where: { $0.id == k }) { cache[k] = nil } }
+        }
+    }
+
+    func label(_ choice: LookLabelChoice) {
+        guard let c = current else { return }
+        let l = LookLabel(id: c.id, box: c.face.box, imageW: c.face.imageW, imageH: c.face.imageH, faceIndex: c.faceIndex,
+                          label: choice, time: Date().timeIntervalSince1970, person: person, nameA: nameA, nameB: nameB)
+        let have = cache[c.id]
+        labelled.insert(c.id); shown.append(c.id); undone.removeAll { $0.id == c.id }
+        bump(choice, 1)
+        Judge.logMem("LOOKLABEL \(counts.total)")
+        advance()
+        // the judge's crop for training: from the full read when it is already here, else read it (may download)
+        Task.detached(priority: .utility) {
+            var data: Data?
+            if let p = have, p.full, let cg = p.image.cgImage { data = SearchEngine.labelCropJPEG(cg, face: c.face) }
+            if data == nil, case .full(let ui) = await PhotoLibrary.read(c.id, side: 1280, purpose: .judge), let cg = ui.cgImage {
+                data = SearchEngine.labelCropJPEG(cg, face: c.face)
+            }
+            if data == nil { Judge.logMem("LOOKLABEL crop not saved for one photo") }
+            // "Not me" photos are labelled but are not training pictures of the person: still saved, the trainer decides
+            await LookLabelDisk.shared.add(l, crop: data)
+        }
+    }
+
+    func undo() {
+        guard let id = shown.last else { return }
+        shown.removeLast()
+        Task {
+            guard let l = await LookLabelDisk.shared.undo(person: person, nameA: nameA, nameB: nameB) else { return }
+            labelled.remove(l.id)
+            bump(l.label, -1)
+            if let c = candidates.first(where: { $0.id == id }) { undone.insert(c, at: 0) }
+            Judge.logMem("LOOKLABEL \(counts.total)")
+            advance()
+        }
+    }
+
+    private func bump(_ c: LookLabelChoice, _ d: Int) {
+        switch c { case .a: counts.a += d; case .b: counts.b += d; case .neither: counts.neither += d; case .notMe: counts.notMe += d }
+    }
+}
+
+struct LookLabelView: View {
+    @ObservedObject var s: LookLabelSession
+    let done: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text(s.progress).font(.subheadline.weight(.semibold))
+                Spacer()
+                Button("Undo") { s.undo() }.disabled(!s.canUndo)
+                Button("Done", action: done).buttonStyle(.borderedProminent)
+            }.padding(.horizontal)
+            if s.current == nil {
+                Spacer()
+                Text(s.empty ? "No photos to label yet: it needs photos of you with your body in the picture."
+                             : "That is every photo it could show. Thank you.")
+                    .multilineTextAlignment(.center).foregroundStyle(.secondary).padding()
+                Spacer()
+            } else {
+                GeometryReader { _ in
+                    ZStack {
+                        Color.black.opacity(0.06)
+                        if let p = s.photo, let c = s.current {
+                            let box = SearchEngine.labelBoxFraction(face: c.face, imageW: Double(p.image.size.width * p.image.scale),
+                                                                    imageH: Double(p.image.size.height * p.image.scale))
+                            Image(uiImage: p.image).resizable().scaledToFit()
+                                .overlay { GeometryReader { g in
+                                    Rectangle().stroke(Color.red, lineWidth: 3)
+                                        .frame(width: box.width * g.size.width, height: box.height * g.size.height)
+                                        .position(x: (box.minX + box.width / 2) * g.size.width, y: (box.minY + box.height / 2) * g.size.height)
+                                } }
+                        } else { ProgressView() }
+                    }.cornerRadius(10)
+                }.padding(.horizontal)
+                Text(s.loadingNote.isEmpty ? "Which look is this photo of you (inside the red box)?" : s.loadingNote)
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) { choice(s.nameA, .a, .orange); choice(s.nameB, .b, .green) }
+                    HStack(spacing: 8) { choice("Neither / can't tell", .neither, .gray); choice("Not me", .notMe, .red) }
+                }.padding(.horizontal).padding(.bottom, 8)
+            }
+        }
+        .task { await s.start() }
+    }
+
+    private func choice(_ title: String, _ c: LookLabelChoice, _ tint: Color) -> some View {
+        Button { s.label(c) } label: {
+            Text(title).font(.headline).multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 56)
+        }.buttonStyle(.borderedProminent).tint(tint).disabled(s.photo == nil)
+    }
+}
+
+extension AppModel {
+    /// Open the labelling cards for the look pair on screen. nil when the person's face is not confirmed yet.
+    func makeLabelSession(_ o: LookPairOffer) async -> LookLabelSession? {
+        guard let refs = await people.refs(for: o.person, owner: owner) else { return nil }
+        await ensureGroups()
+        let others = await people.otherGroups(excluding: refs)
+        let negatives = await people.negatives(for: o.person, owner: owner)
+        let c = await SearchEngine.lookLabelCandidates(index: index, person: o.person, refs: refs, others: others, negatives: negatives)
+        return LookLabelSession(person: o.person, nameA: o.nameA, nameB: o.nameB, candidates: c)
+    }
+}

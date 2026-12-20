@@ -5297,3 +5297,8 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
 - 12-19 18:08 heavier examples re-picked by Reza as body shots (2 + 2 usable of 3 + 3; examples now may download):
   heavier 98 / fit 203 / 49 neither, 75 s. Heavier's visible top 9: dressed group / party photos again. Third negative:
   person-crop image embeddings do not encode body weight; the example approach is good for "fit"-like visual looks only.
+
+## 12-19 ~18:30 LABEL MY PHOTOS screen (branch blob/8c8b01cc)
+- Under a look-pair result: "Label my photos (helps it learn)" opens full-screen cards: the whole photo with the judge's red box, buttons <album A>, <album B>, Neither / can't tell, Not me, plus Undo, "N labelled, aim for 100", Done. Photos = subject + body-visible (same set as the example sort), spread by lookWalkOrder (cap 6/event), already-labelled skipped, local copy first, iCloud download only for the photo on screen, next 3 prefetched (local only).
+- Storage: Application Support/look_labels.json (id, face box + frame, face index, label, time, pair names); per label the judge's red-box crop (long side <= 896) to Documents/look_labels/<sanitized id>.jpg. Nothing written to Photos. Switching face matching off erases both. Dev log LOOKLABEL <count>. Also in store builds.
+- Logic + 8 tests: FindPicsCore/LookLabels.swift. FindPicsCore 228 tests pass. generic-iOS Release compiles with -DFINDPICS_DEV and without; check_store_bundle.sh OK. NOT run on a device or Simulator (no UI check, no check that the box overlay lines up on a real photo).

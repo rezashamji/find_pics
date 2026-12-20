@@ -3204,7 +3204,7 @@ final class AppModel: ObservableObject {
     // MARK: who is X
 
     /// Face groups are O(faces^2) to build: rebuilt only when a person search or the picker needs them after a change.
-    private func ensureGroups() async {
+    func ensureGroups() async {
         if groupsStale { await people.refreshGroups(index: index); groupsStale = false }
     }
 
@@ -3395,6 +3395,7 @@ extension AppModel {
         _ = await index.eraseFaces()
         await people.eraseAll()
         await lookExamples.eraseAll()
+        await LookLabelDisk.shared.eraseAll()
         await CropVectorCache.shared.eraseAll()
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         FaceConsent.eraseFaceFiles(in: dir)

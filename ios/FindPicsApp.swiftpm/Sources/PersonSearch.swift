@@ -529,6 +529,11 @@ extension SearchEngine {
             }
         }
         readSecs = Date().timeIntervalSince(r0)
+        return cropAround(cg, face: face, boxed: boxed)
+    }
+
+    /// The person crop of an already-read photo, red box drawn when `boxed` (what the judge is shown).
+    static func cropAround(_ cg: CGImage, face: StoredFace, boxed: Bool) -> CIImage? {
         let sx = Double(cg.width) / face.imageW, sy = Double(cg.height) / face.imageH
         let fr = Rect(face.box[0] * sx, face.box[1] * sy, face.box[2] * sx, face.box[3] * sy)
         let (crop, box) = personCrop(face: fr, imageW: Double(cg.width), imageH: Double(cg.height))

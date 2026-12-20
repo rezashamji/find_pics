@@ -16,6 +16,9 @@ struct SearchView: View {
     @State var searchFieldUp = false
     /// M57(4): the public food-photo labelling sheet is open.
     @State var foodNotionOpen = false
+    @State var labelSession: LookLabelSession?
+    @State var labelOpen = false
+    @State var labelBusy = false
     @State var lookExamplesOpen = false         // example photos for a look pair
 
     var body: some View {
@@ -90,6 +93,23 @@ struct SearchView: View {
                     .padding(.horizontal)
                     .sheet(isPresented: $lookExamplesOpen) {
                         LookExamplesSheet(offer: offer) { a, b in lookExamplesOpen = false; model.provideLookExamples(a: a, b: b) }
+                    }
+                    // LABEL MY PHOTOS (12-19): tap through your own photos one by one to teach it these two looks
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button(labelBusy ? "Getting your photos ready..." : "Label my photos (helps it learn)") {
+                            labelBusy = true
+                            Task {
+                                labelSession = await model.makeLabelSession(offer)
+                                labelBusy = false
+                                labelOpen = labelSession != nil
+                            }
+                        }.buttonStyle(.bordered).disabled(labelBusy)
+                        Text("Tell it, photo by photo, which look is you: \(offer.nameA), \(offer.nameB), or neither. It stays on this phone.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal)
+                    .fullScreenCover(isPresented: $labelOpen) {
+                        if let s = labelSession { LookLabelView(s: s) { labelOpen = false } }
                     }
                 }
                 if model.lookingOn {

@@ -84,6 +84,20 @@ extension SearchEngine {
         // FOCUS YEARS (12-19: 9 of 106 labels were "heavier"; Reza: heavier in 2022-2023): Documents/label_focus.txt
         // "2022-2023" puts photos taken in those years first, keeping the spread-over-time order inside each part.
         if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+           let txt = try? String(contentsOf: dir.appendingPathComponent("label_focus.txt"), encoding: .utf8),
+           txt.lowercased().contains("album:") {
+            // ALBUM FOCUS (12-19, Reza: label the heaviest/fittest inside "Weight Loss June 5- August 30+" and "summer lock in")
+            let norm = { (t: String) in String(t.lowercased().filter { $0.isLetter || $0.isNumber }) }
+            let wanted = txt.split(separator: "\n").compactMap { l -> String? in
+                let t = l.trimmingCharacters(in: .whitespaces); guard t.lowercased().hasPrefix("album:") else { return nil }
+                return norm(String(t.dropFirst(6))) }
+            var inAlbum = Set<String>()
+            PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil).enumerateObjects { c, _, _ in
+                guard let ct = c.localizedTitle, wanted.contains(where: { norm(ct).hasPrefix($0) || $0.hasPrefix(norm(ct)) }) else { return }
+                PHAsset.fetchAssets(in: c, options: nil).enumerateObjects { a, _, _ in inAlbum.insert(a.localIdentifier) }
+            }
+            order = order.filter { inAlbum.contains(pids[$0]) } + order.filter { !inAlbum.contains(pids[$0]) }
+        } else if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
            let txt = try? String(contentsOf: dir.appendingPathComponent("label_focus.txt"), encoding: .utf8) {
             let yrs = txt.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
             if let y0 = yrs.first, let y1 = yrs.last {
@@ -341,6 +355,14 @@ extension AppModel {
             let out = dir.appendingPathComponent("album_export").appendingPathComponent(lookLabelFileStem(title))
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
             var rows = [[String: Any]](), written = 0, noFace = 0
+            let facesAll = await index.allFaces()
+            let withFace = Set(facesAll.item)
+            let entries = await index.entries
+            var notIndexed = 0, noFaceAtAll = 0, notSubjectOrBody = 0
+            for id in ids where byId[id] == nil {
+                if entries[id] == nil { notIndexed += 1 } else if !withFace.contains(id) { noFaceAtAll += 1 } else { notSubjectOrBody += 1 }
+            }
+            Judge.logMem("ALBUMEXPORT \(title) why dropped: \(notIndexed) not in the index, \(noFaceAtAll) no face found, \(notSubjectOrBody) face found but not matched as \(person) / not the subject / body not visible")
             for id in ids {
                 guard let c = byId[id] else { noFace += 1; continue }
                 guard c.face.frameT == nil,                      // videos: the face is in a frame, not the poster; skipped here

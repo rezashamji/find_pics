@@ -5288,3 +5288,9 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
   warm), 350 compared, heavier 28 / fit 205 / 117 neither. Heavier's visible top 12 are still dressed group/party photos:
   the filter removes screenshots/FaceTime but the image embedder separates setting, not weight. Next: examples in the
   same setting (heavier ones as body/mirror shots), or a body-shape signal.
+- 12-19 17:46 PHONE #factsbatch 8 24 (23 photos, thermal serious throughout): shipped one-photo path 1.219 s/photo;
+  batched B=1 1.467 (0.83x, 23/23 identical); B=2 1.039 (1.17x); B=4 0.850 (1.43x); B=8 0.807 (1.51x); peak MLX 2.04 ->
+  2.63 GB. At every B >= 2 the SAME 10 of 23 lines differ from the reference (13/23 identical), independent of batch
+  size/mates - batched-matmul numerics, not a mix-up; the one read in full (photo 7) is an equally accurate rewording.
+  FactsWriter.batchSize stays 1 until a quality check on labelled data shows the reworded lines score the same; then B=4
+  (1.43x on the phone, +0.23 GB) is the pick.

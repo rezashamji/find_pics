@@ -3045,7 +3045,7 @@ final class AppModel: ObservableObject {
                                 let kk = slot == 0 ? lp.0 : lp.1
                                 if kk < self.results.count { self.results[kk].judged = r.judged; self.results[kk].inScope = r.inScope } } }) {
                     exampleRes = byEx
-                    ps = PersonScored(ids: byEx.ids, pYes: [:], unchecked: byEx.unchecked, note: byEx.note)
+                    ps = PersonScored(ids: byEx.ids, pYes: [:], unchecked: byEx.unchecked, note: byEx.note, frameAt: byEx.frameAt)
                     pairScored[lp.1] = ps
                 } else if let lp = lookPair, lp.0 == k,
                           let both = try await personEngine.runPersonPair(
@@ -3067,6 +3067,8 @@ final class AppModel: ObservableObject {
                     // personAlbumFound = engine.stream_album, RESULTS 49c)
                     r.found = personAlbumFound(pYes: ps.pYes, question: album.judgeQuestion, accept: SearchEngine.accept)
                 }
+                let foundSet = Set(r.found)
+                r.frameAt = ps.frameAt.filter { foundSet.contains($0.key) }
                 // videos only checked by their cover frame: the person may appear later in them (FindPicsCore)
                 let pendingInScope = zip(libItems, scopeMask(libItems, album)).filter { $0.1 && coverOnly.contains($0.0.id) }.count
                 if let n = coverFrameOnlyNote(media: album.media, pendingInScope: pendingInScope,

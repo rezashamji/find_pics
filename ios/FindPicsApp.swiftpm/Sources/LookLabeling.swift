@@ -122,11 +122,21 @@ extension SearchEngine {
 
     /// The photo with the judge's red box on it, for the card: the person crop's box mapped back into the whole frame.
     static func labelBoxFraction(face: StoredFace, imageW: Double, imageH: Double) -> CGRect {
-        let sx = imageW / face.imageW, sy = imageH / face.imageH
-        let fr = Rect(face.box[0] * sx, face.box[1] * sy, face.box[2] * sx, face.box[3] * sy)
-        let (crop, box) = personCrop(face: fr, imageW: imageW, imageH: imageH)
-        return CGRect(x: (crop.x1 + box.x1) / imageW, y: (crop.y1 + box.y1) / imageH,
-                      width: (box.x2 - box.x1) / imageW, height: (box.y2 - box.y1) / imageH)
+        // face.imageW/H = the size of the photo OR VIDEO FRAME the face was found on; imageW/H = the picture on the card
+        let r = lookLabelBoxFraction(box: face.box, faceW: face.imageW, faceH: face.imageH, imageW: imageW, imageH: imageH)
+        return CGRect(x: r.x, y: r.y, width: r.w, height: r.h)
+    }
+
+    /// The picture a face lives in: a video's frame at the face's `frameT` (NOT the poster, whose box would be misaligned),
+    /// else the photo. `full` is true: both are full reads (a photo or video may be downloaded from iCloud).
+    static func labelPicture(id: String, face: StoredFace) async -> LabelPhoto? {
+        if let t = face.frameT {
+            guard let ci = await VideoFrames.frame(id, at: t, side: 1280),
+                  let cg = CIContext().createCGImage(ci, from: ci.extent) else { return nil }
+            return LabelPhoto(image: UIImage(cgImage: cg), full: true)
+        }
+        if case .full(let ui) = await PhotoLibrary.read(id, side: 1280, purpose: .judge) { return LabelPhoto(image: ui, full: true) }
+        return nil
     }
 
     /// The judge's crop as saved for training: exactly redBoxCrop's picture, its long side at most 896 px (the judge's size).
@@ -199,10 +209,12 @@ final class LookLabelSession: ObservableObject {
 
     /// The photo on screen: local copy first (already there or fast), then the full read, which may download from iCloud.
     private func showFull(_ id: String) async {
-        if cache[id] == nil, let ui = await PhotoLibrary.image(id, side: 1280, network: false) { cache[id] = LabelPhoto(image: ui, full: false); if current?.id == id { photo = cache[id] } }
-        if case .full(let ui) = await PhotoLibrary.read(id, side: 1280, purpose: .judge) {
-            cache[id] = LabelPhoto(image: ui, full: true)
+        guard let face = candidates.first(where: { $0.id == id })?.face else { return }
+        // a photo: the local copy first. A video: no stand-in (the poster is a different frame; the box would be misaligned)
+        if face.frameT == nil, cache[id] == nil, let ui = await PhotoLibrary.image(id, side: 1280, network: false) {
+            cache[id] = LabelPhoto(image: ui, full: false); if current?.id == id { photo = cache[id] }
         }
+        if let p = await SearchEngine.labelPicture(id: id, face: face) { cache[id] = p }
         guard current?.id == id else { return }
         if let p = cache[id] { photo = p; loadingNote = p.full ? "" : "Showing a smaller copy (the original is not on this phone yet)." }
         else { refused.insert(id); advance() }       // unreadable: skip it
@@ -210,7 +222,8 @@ final class LookLabelSession: ObservableObject {
 
     /// Next three photos: the local copy only, no iCloud download.
     private func prefetch(_ id: String) {
-        guard cache[id] == nil, !loading.contains(id) else { return }
+        guard cache[id] == nil, !loading.contains(id),
+              candidates.first(where: { $0.id == id })?.face.frameT == nil else { return }   // videos: frames are read when shown
         loading.insert(id)
         Task {
             let ui = await PhotoLibrary.image(id, side: 1280, network: false)
@@ -224,7 +237,7 @@ final class LookLabelSession: ObservableObject {
     func label(_ choice: LookLabelChoice) {
         guard let c = current else { return }
         let l = LookLabel(id: c.id, box: c.face.box, imageW: c.face.imageW, imageH: c.face.imageH, faceIndex: c.faceIndex,
-                          label: choice, time: Date().timeIntervalSince1970, person: person, nameA: nameA, nameB: nameB)
+                          frameT: c.face.frameT, label: choice, time: Date().timeIntervalSince1970, person: person, nameA: nameA, nameB: nameB)
         let have = cache[c.id]
         labelled.insert(c.id); shown.append(c.id); undone.removeAll { $0.id == c.id }
         bump(choice, 1)
@@ -234,8 +247,8 @@ final class LookLabelSession: ObservableObject {
         Task.detached(priority: .utility) {
             var data: Data?
             if let p = have, p.full, let cg = p.image.cgImage { data = SearchEngine.labelCropJPEG(cg, face: c.face) }
-            if data == nil, case .full(let ui) = await PhotoLibrary.read(c.id, side: 1280, purpose: .judge), let cg = ui.cgImage {
-                data = SearchEngine.labelCropJPEG(cg, face: c.face)
+            if data == nil, let p = await SearchEngine.labelPicture(id: c.id, face: c.face), let cg = p.image.cgImage {
+                data = SearchEngine.labelCropJPEG(cg, face: c.face)     // a video: the frame at c.face.frameT
             }
             if data == nil { Judge.logMem("LOOKLABEL crop not saved for one photo") }
             // "Not me" photos are labelled but are not training pictures of the person: still saved, the trainer decides
@@ -287,6 +300,12 @@ struct LookLabelView: View {
                             let box = SearchEngine.labelBoxFraction(face: c.face, imageW: Double(p.image.size.width * p.image.scale),
                                                                     imageH: Double(p.image.size.height * p.image.scale))
                             Image(uiImage: p.image).resizable().scaledToFit()
+                                .overlay(alignment: .topLeading) {
+                                    if let t = c.face.frameT {
+                                        Label("Video \(frameTimeLabel(t))", systemImage: "video.fill").font(.caption.weight(.semibold))
+                                            .padding(6).background(.black.opacity(0.65)).foregroundStyle(.white).cornerRadius(8).padding(8)
+                                    }
+                                }
                                 .overlay { GeometryReader { g in
                                     Rectangle().stroke(Color.red, lineWidth: 3)
                                         .frame(width: box.width * g.size.width, height: box.height * g.size.height)
@@ -365,13 +384,15 @@ extension AppModel {
             Judge.logMem("ALBUMEXPORT \(title) why dropped: \(notIndexed) not in the index, \(noFaceAtAll) no face found, \(notSubjectOrBody) face found but not matched as \(person) / not the subject / body not visible")
             for id in ids {
                 guard let c = byId[id] else { noFace += 1; continue }
-                guard c.face.frameT == nil,                      // videos: the face is in a frame, not the poster; skipped here
-                      case .full(let ui) = await PhotoLibrary.read(id, side: 1280, purpose: .judge), let cg = ui.cgImage,
+                // a video: the frame the face was seen in (frameT), never the poster
+                guard let pic = await SearchEngine.labelPicture(id: id, face: c.face), let cg = pic.image.cgImage,
                       let jpg = SearchEngine.labelCropJPEG(cg, face: c.face) else { continue }
                 let stem = lookLabelFileStem(id)
                 try? jpg.write(to: out.appendingPathComponent(stem + ".jpg"))
                 let taken = await index.entries[id]?.taken
-                rows.append(["id": id, "file": stem + ".jpg", "taken": taken ?? 0])
+                var row: [String: Any] = ["id": id, "file": stem + ".jpg", "taken": taken ?? 0]
+                if let t = c.face.frameT { row["frameT"] = t }
+                rows.append(row)
                 written += 1
             }
             if let d = try? JSONSerialization.data(withJSONObject: ["album": title, "photos": ids.count, "rows": rows], options: [.prettyPrinted]) {

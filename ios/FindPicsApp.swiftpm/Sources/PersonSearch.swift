@@ -13,6 +13,7 @@ import UIKit
 struct PairByExamples {
     var ids: [String]; var side: [String: Int?]; var score: [String: Double]
     var eligible: Int, compared: Int; var examplesUsed: (Int, Int); var separable: Bool; var unchecked: Int; var note: String
+    var frameAt: [String: Double] = [:]     // videos: the frame each photo's person crop was taken from
 }
 
 /// Person-crop vectors of photos already read, by photo and face box, so changing the examples does not read 800 photos
@@ -22,7 +23,7 @@ actor CropVectorCache {
     private var v: [String: [Float]] = [:]
     private var loaded = false, dirty = false
     private let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("cropvectors.json")
-    private func k(_ id: String, _ f: StoredFace) -> String { id + "|" + f.box.map { String(Int($0)) }.joined(separator: ",") }
+    private func k(_ id: String, _ f: StoredFace) -> String { cropVectorKey(id: id, box: f.box, frameT: f.frameT) }   // a video's frames differ
     private func load() {
         if loaded { return }
         loaded = true
@@ -64,7 +65,9 @@ actor LookExampleStore {
     }
 }
 
-struct PersonScored { var ids: [String]; var pYes: [String: Double]; var unchecked = 0; var note = "" }
+struct PersonScored { var ids: [String]; var pYes: [String: Double]; var unchecked = 0; var note = ""
+    /// videos: the second of the frame the person was matched in (the judge / example sort looked at that frame)
+    var frameAt: [String: Double] = [:] }
 
 extension SearchEngine {
     /// The face cuts belong to the face model (FindPicsCore.FaceProfile.shipped; buffalo_l was 0.40 / 0.55 / 0.40).
@@ -224,7 +227,8 @@ extension SearchEngine {
                          + (isLookQuestion(q0) ? "look walk" : "fact order")
                          + " | PERSONSPLIT " + (await SearchEngine.personSplitLine()))
         }
-        return PersonScored(ids: ident.map { ids[$0] }, pYes: p, unchecked: m.unchecked.count, note: factNote)
+        return PersonScored(ids: ident.map { ids[$0] }, pYes: p, unchecked: m.unchecked.count, note: factNote,
+                            frameAt: Dictionary(ident.compactMap { k in f.box[best[k]].frameT.map { (ids[k], $0) } }, uniquingKeysWith: { a, _ in a }))
     }
 
     /// The judge sees a crop with a red box on the person, so "the person" in the question becomes that person.
@@ -319,8 +323,9 @@ extension SearchEngine {
         Judge.logMem("PERSONFIRST pair \(a.name) | \(b.name): \(pA.count) photos asked both of \(pids.count) | "
                      + "PERSONPREFETCH \(h) ahead, \(mi) on the spot, \(d) for nothing | PERSONSPLIT "
                      + (await SearchEngine.personSplitLine()))
-        return (PersonScored(ids: pids, pYes: pA, unchecked: m.unchecked.count, note: bodyNote),
-                PersonScored(ids: pids, pYes: pB, unchecked: m.unchecked.count, note: bodyNote))
+        let frameAt = Dictionary(ident.compactMap { k in f.box[best[k]].frameT.map { (ids[k], $0) } }, uniquingKeysWith: { a, _ in a })
+        return (PersonScored(ids: pids, pYes: pA, unchecked: m.unchecked.count, note: bodyNote, frameAt: frameAt),
+                PersonScored(ids: pids, pYes: pB, unchecked: m.unchecked.count, note: bodyNote, frameAt: frameAt))
     }
 
     static func bodyShown(_ f: StoredFace) -> Bool {
@@ -335,13 +340,15 @@ extension SearchEngine {
         var largest = [String: Double]()
         for (i, it) in f.item.enumerated() {
             let b = f.box[i].box, a = (b[2] - b[0]) * (b[3] - b[1]) / max(1, f.box[i].imageW * f.box[i].imageH)
-            largest[it] = max(largest[it] ?? 0, a)
+            // areas are fractions of the face's OWN frame (imageW/H); a video's faces compete per frame, not across the video
+            let key = faceFrameKey(item: it, frameT: f.box[i].frameT)
+            largest[key] = max(largest[key] ?? 0, a)
         }
         var ok = Set<Int>()
         for k in members where k < items.count && !items[k].isScreenshot {
             let b = f.box[best[k]].box
             let a = (b[2] - b[0]) * (b[3] - b[1]) / max(1, f.box[best[k]].imageW * f.box[best[k]].imageH)
-            if a >= (largest[ids[k]] ?? 0) * 0.999 { ok.insert(k) }
+            if a >= (largest[faceFrameKey(item: ids[k], frameT: f.box[best[k]].frameT)] ?? 0) * 0.999 { ok.insert(k) }
         }
         return ok
     }
@@ -426,7 +433,8 @@ extension SearchEngine {
             + "such photos were compared."
         if !r.separable { note = "Your example photos look too alike to tell the two looks apart; pick clearer ones. " + note }
         return PairByExamples(ids: Array(vectors.keys), side: r.side, score: r.score, eligible: candidates.count, compared: vectors.count,
-                              examplesUsed: (exA.count, exB.count), separable: r.separable, unchecked: m.unchecked.count, note: note)
+                              examplesUsed: (exA.count, exB.count), separable: r.separable, unchecked: m.unchecked.count, note: note,
+                              frameAt: faceOf.compactMapValues(\.frameT))
     }
 
     /// WHERE A PERSON SEARCH'S TIME ACTUALLY GOES (M64/M66). The flagship has now failed to finish twice on the

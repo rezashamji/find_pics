@@ -9,6 +9,7 @@ struct AlbumResult: Identifiable {
     let id = UUID()
     var name: String
     var found: [String] = []                // asset ids, best first
+    var frameAt: [String: Double] = [:]     // videos in `found`: the second of the frame the person matched in (person searches)
     var judged = 0, inScope = 0
     var note = ""
     var done = false                        // the first answer is complete (it may still be looking: stillLooking)

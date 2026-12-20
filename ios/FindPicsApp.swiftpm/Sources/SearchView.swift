@@ -1,4 +1,5 @@
 @preconcurrency import FindPicsCore
+import FindPicsCore
 import PhotosUI
 import SwiftUI
 
@@ -464,6 +465,12 @@ struct AlbumCard: View {
 
     func tile(_ v: Tile) -> some View {
         Thumb(id: v.id).onTapGesture { showing = v.id }
+            .overlay(alignment: .topTrailing) {
+                if let t = r.frameAt[v.id] {         // a video matched at this moment (FindPicsCore.frameTimeLabel)
+                    Label(frameTimeLabel(t), systemImage: "video.fill").font(.caption2).padding(3)
+                        .background(.black.opacity(0.6)).foregroundStyle(.white).cornerRadius(5).padding(3)
+                }
+            }
             .overlay(alignment: .bottomLeading) {
                 if v.n > 1 {
                     Button(opened.contains(key(v.k)) ? "hide" : "+\(v.n - 1) similar") {

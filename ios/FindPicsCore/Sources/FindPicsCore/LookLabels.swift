@@ -17,13 +17,14 @@ public struct LookLabel: Codable, Equatable, Sendable {
     public var box: [Double]                 // face box in the analysed frame
     public var imageW: Double, imageH: Double
     public var faceIndex: Int?               // which of the photo's faces, when the caller knows it
+    public var frameT: Double?               // videos: the second of the frame the face (and the saved crop) is in; nil: a photo
     public var label: LookLabelChoice
     public var time: Double                  // seconds since 1970 when the label was given
     public var person: String
     public var nameA: String, nameB: String  // the pair's album names: what `.a` / `.b` mean
-    public init(id: String, box: [Double], imageW: Double, imageH: Double, faceIndex: Int? = nil, label: LookLabelChoice,
-                time: Double, person: String, nameA: String, nameB: String) {
-        self.id = id; self.box = box; self.imageW = imageW; self.imageH = imageH; self.faceIndex = faceIndex
+    public init(id: String, box: [Double], imageW: Double, imageH: Double, faceIndex: Int? = nil, frameT: Double? = nil,
+                label: LookLabelChoice, time: Double, person: String, nameA: String, nameB: String) {
+        self.id = id; self.box = box; self.imageW = imageW; self.imageH = imageH; self.faceIndex = faceIndex; self.frameT = frameT
         self.label = label; self.time = time; self.person = person; self.nameA = nameA; self.nameB = nameB
     }
     public var pairKey: String { lookExamplesKey(person: person, nameA: nameA, nameB: nameB) }

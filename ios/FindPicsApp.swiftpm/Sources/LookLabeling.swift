@@ -333,7 +333,9 @@ extension AppModel {
             let cols = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
             var ids = [String]()
             cols.enumerateObjects { c, _, _ in
-                guard c.localizedTitle?.lowercased() == title.lowercased() else { return }
+                // loose match: letters and digits only ("Weight Loss June 5- August 30+" == "weight loss june 5 to august 30")
+                let norm = { (t: String) in String(t.lowercased().filter { $0.isLetter || $0.isNumber }).replacingOccurrences(of: "to", with: "") }
+                guard let ct = c.localizedTitle, norm(ct).hasPrefix(norm(title)) || norm(title).hasPrefix(norm(ct)) else { return }
                 PHAsset.fetchAssets(in: c, options: nil).enumerateObjects { a, _, _ in ids.append(a.localIdentifier) }
             }
             let out = dir.appendingPathComponent("album_export").appendingPathComponent(lookLabelFileStem(title))

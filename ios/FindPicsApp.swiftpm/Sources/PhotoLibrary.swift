@@ -86,6 +86,9 @@ enum PhotoLibrary {
     static func fetchAll() -> PHFetchResult<PHAsset> {
         let opts = PHFetchOptions()
         opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        // SHARED ALBUMS too (12-19: all 51 photos of Reza's "summer lock in" were never indexed - PhotoKit's default fetch
+        // leaves iCloud Shared Album photos out). Read-only, like everything else here.
+        opts.includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]
         return PHAsset.fetchAssets(with: opts)
     }
 

@@ -5294,3 +5294,6 @@ scheduling half is confirmed and whether iOS actually runs it is the open questi
   size/mates - batched-matmul numerics, not a mix-up; the one read in full (photo 7) is an equally accurate rewording.
   FactsWriter.batchSize stays 1 until a quality check on labelled data shows the reworded lines score the same; then B=4
   (1.43x on the phone, +0.23 GB) is the pick.
+- 12-19 18:08 heavier examples re-picked by Reza as body shots (2 + 2 usable of 3 + 3; examples now may download):
+  heavier 98 / fit 203 / 49 neither, 75 s. Heavier's visible top 9: dressed group / party photos again. Third negative:
+  person-crop image embeddings do not encode body weight; the example approach is good for "fit"-like visual looks only.

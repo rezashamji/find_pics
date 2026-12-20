@@ -3025,7 +3025,10 @@ final class AppModel: ObservableObject {
                 // is freed inside), and run the walk on the judge that actually loaded (Apple's if it did not fit).
                 Judge.logMem("PERSONBRANCH album \(k) look=\(album.judgeQuestion ?? "none") paired=\(pairScored[k] != nil)")
                 let examplePair = pairExamples != nil && lookPair?.0 == k
-                let personEngine = album.judgeQuestion == nil || pairScored[k] != nil || examplePair ? engine
+                // the judge is loaded for example pairs too: if the example path declines (nil) the judge pair runs, and
+                // on an unloaded judge it failed with Judge Code=1 (12-19 18:01)
+                _ = examplePair
+                let personEngine = album.judgeQuestion == nil || pairScored[k] != nil ? engine
                     : SearchEngine(index: index, embedder: embedder, judge: await self.loadPhotoJudge())
                 let ps: PersonScored
                 if let pre = pairScored[k] {
@@ -3177,9 +3180,13 @@ final class AppModel: ObservableObject {
 
     /// The example photos for the look pair on screen were picked: remember them (per person and pair), run the search again.
     func provideLookExamples(a: [String], b: [String]) {
-        guard let o = lookPairOffer, !a.isEmpty, !b.isEmpty else { return }
+        guard let o = lookPairOffer, !(a.isEmpty && b.isEmpty) else { return }
         Task {
-            await lookExamples.add(LookExamples(person: o.person, nameA: o.nameA, nameB: o.nameB, idsA: a, idsB: b))
+            // a side left empty keeps the examples already saved for it
+            let old = await lookExamples.get(person: o.person, nameA: o.nameA, nameB: o.nameB)?.oriented(first: o.nameA, second: o.nameB)
+            let ka = a.isEmpty ? (old?.a ?? []) : a, kb = b.isEmpty ? (old?.b ?? []) : b
+            guard !ka.isEmpty, !kb.isEmpty else { return }
+            await lookExamples.add(LookExamples(person: o.person, nameA: o.nameA, nameB: o.nameB, idsA: ka, idsB: kb))
             rerun()
         }
     }

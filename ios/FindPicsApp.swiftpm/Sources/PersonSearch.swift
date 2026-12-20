@@ -370,7 +370,7 @@ extension SearchEngine {
         let best = m.best, member = Set(m.members)
         func vec(_ id: String, _ face: StoredFace) async throws -> [Float]? {
             if let c = await CropVectorCache.shared.get(id, face) { return c }
-            guard let img = await SearchEngine.plainPersonCrop(id: id, face: face) else { return nil }
+            guard let img = await SearchEngine.plainPersonCrop(id: id, face: face, allowDownload: true) else { return nil }
             let v = try embedder.vector(of: img)
             await CropVectorCache.shared.put(id, face, v)
             return v
@@ -487,9 +487,24 @@ extension SearchEngine {
 
     /// The same person crop WITHOUT the red box: what the image embedder sees when photos are compared with example
     /// photos (a red rectangle would be part of every vector).
-    static func plainPersonCrop(id: String, face: StoredFace) async -> CIImage? {
+    /// `allowDownload`: the few EXAMPLE photos may be fetched from iCloud (12-19 18:01: examples picked from years ago had
+    /// no local copy, the side came back empty and the pair fell through to the judge path); the 800 candidates may not.
+    static func plainPersonCrop(id: String, face: StoredFace, allowDownload: Bool = false) async -> CIImage? {
         var readS = 0.0
+        if allowDownload, face.frameT == nil, case .full(let ui) = await PhotoLibrary.read(id, side: 1280, purpose: .judge),
+           let c = ui.cgImage {
+            return cropPlain(c, face: face)
+        }
         return await redBoxCropInner(id: id, face: face, readSecs: &readS, boxed: false)
+    }
+
+    private static func cropPlain(_ cg: CGImage, face: StoredFace) -> CIImage? {
+        let sx = Double(cg.width) / face.imageW, sy = Double(cg.height) / face.imageH
+        let fr = Rect(face.box[0] * sx, face.box[1] * sy, face.box[2] * sx, face.box[3] * sy)
+        let (crop, _) = personCrop(face: fr, imageW: Double(cg.width), imageH: Double(cg.height))
+        guard crop.x2 > crop.x1, crop.y2 > crop.y1,
+              let sub = cg.cropping(to: CGRect(x: crop.x1, y: crop.y1, width: crop.x2 - crop.x1, height: crop.y2 - crop.y1)) else { return nil }
+        return CIImage(cgImage: sub)
     }
 
     private static func redBoxCropInner(id: String, face: StoredFace, readSecs: inout Double, boxed: Bool = true) async -> CIImage? {

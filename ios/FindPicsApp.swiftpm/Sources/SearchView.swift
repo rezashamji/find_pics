@@ -274,7 +274,8 @@ struct LookExamplesSheet: View {
                 }
                 Button("Sort my photos") {
                     save(picksA.compactMap { $0.itemIdentifier }, picksB.compactMap { $0.itemIdentifier })
-                }.disabled(picksA.isEmpty || picksB.isEmpty)
+                }   // a side left empty keeps its saved examples (12-19: Reza changed only "heavier" and could not sort)
+                .disabled((picksA.isEmpty && (offer.using?.0 ?? 0) == 0) || (picksB.isEmpty && (offer.using?.1 ?? 0) == 0) || (picksA.isEmpty && picksB.isEmpty))
             }.navigationTitle("Example photos")
         }
     }

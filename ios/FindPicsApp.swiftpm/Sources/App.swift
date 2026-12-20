@@ -560,6 +560,11 @@ final class AppModel: ObservableObject {
     }
 
     func start() async {
+        // dev/opt-in: Documents/include_hidden.flag turns on indexing of the Hidden album (PhotoLibrary.fetchAll)
+        if let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+           FileManager.default.fileExists(atPath: d.appendingPathComponent("include_hidden.flag").path) {
+            UserDefaults.standard.set(true, forKey: "includeHiddenPhotos")
+        }
         Self.removeStaleDownloadTemps()      // MAC 10-10: a 2.69 GB partial download was orphaned in tmp/
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-demoUI") { await startDemoUI(); return }

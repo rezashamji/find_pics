@@ -89,6 +89,9 @@ enum PhotoLibrary {
         // SHARED ALBUMS too (12-19: all 51 photos of Reza's "summer lock in" were never indexed - PhotoKit's default fetch
         // leaves iCloud Shared Album photos out). Read-only, like everything else here.
         opts.includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]
+        // HIDDEN photos only when the person turns it on (Settings key "includeHiddenPhotos"): 12-19, Reza's
+        // "summer lock in" album was entirely outside the index; iOS leaves the Hidden album out of fetches by default.
+        opts.includeHiddenAssets = UserDefaults.standard.bool(forKey: "includeHiddenPhotos")
         return PHAsset.fetchAssets(with: opts)
     }
 

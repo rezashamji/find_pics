@@ -381,6 +381,10 @@ extension AppModel {
             for id in ids where byId[id] == nil {
                 if entries[id] == nil { notIndexed += 1 } else if !withFace.contains(id) { noFaceAtAll += 1 } else { notSubjectOrBody += 1 }
             }
+            let notIdx = ids.filter { entries[$0] == nil }
+            let hiddenCount = PHAsset.fetchAssets(withLocalIdentifiers: notIdx, options: { let o = PHFetchOptions(); o.includeHiddenAssets = true; return o }()).countOfAssets(with: .image) > 0
+                ? { () -> Int in var n = 0; PHAsset.fetchAssets(withLocalIdentifiers: notIdx, options: { let o = PHFetchOptions(); o.includeHiddenAssets = true; return o }()).enumerateObjects { a, _, _ in if a.isHidden { n += 1 } }; return n }() : 0
+            Judge.logMem("ALBUMEXPORT \(title) not-in-index: \(notIdx.count), of which hidden \(hiddenCount)")
             Judge.logMem("ALBUMEXPORT \(title) why dropped: \(notIndexed) not in the index, \(noFaceAtAll) no face found, \(notSubjectOrBody) face found but not matched as \(person) / not the subject / body not visible")
             for id in ids {
                 guard let c = byId[id] else { noFace += 1; continue }

@@ -79,7 +79,23 @@ extension SearchEngine {
         let ev = events(pids.map { taken[$0]?.taken })
         let eventOf = Dictionary(uniqueKeysWithValues: zip(pids, ev.map(String.init)))
         let seed = Int(truncatingIfNeeded: fnv1a64(person))
-        let order = lookWalkOrder(ids: pids, eventOf: eventOf, seed: seed, cap: exampleEventCap)
+        var order = lookWalkOrder(ids: pids, eventOf: eventOf, seed: seed, cap: exampleEventCap)
+        // FOCUS YEARS (12-19: 9 of 106 labels were "heavier"; Reza: heavier in 2022-2023): Documents/label_focus.txt
+        // "2022-2023" puts photos taken in those years first, keeping the spread-over-time order inside each part.
+        if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+           let txt = try? String(contentsOf: dir.appendingPathComponent("label_focus.txt"), encoding: .utf8) {
+            let yrs = txt.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+            if let y0 = yrs.first, let y1 = yrs.last {
+                var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
+                let lo = cal.date(from: DateComponents(year: y0, month: 1, day: 1))!.timeIntervalSince1970
+                let hi = cal.date(from: DateComponents(year: y1 + 1, month: 1, day: 1))!.timeIntervalSince1970
+                let inFocus = { (n: Int) -> Bool in
+                    guard let t = taken[pids[n]]?.taken else { return false }
+                    return t >= lo && t < hi
+                }
+                order = order.filter(inFocus) + order.filter { !inFocus($0) }
+            }
+        }
         // position of the chosen face among the photo's own faces (stable across runs, unlike the global face row)
         var rank = [Int: Int](), seen = [String: Int]()
         for (i, it) in f.item.enumerated() { rank[i] = seen[it, default: 0]; seen[it, default: 0] += 1 }
